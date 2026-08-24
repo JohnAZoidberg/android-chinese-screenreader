@@ -28,6 +28,10 @@ data class WordMatch(
  */
 class Dictionary private constructor(private val db: SQLiteDatabase) {
 
+    /** Consulted when this dictionary has no entry for a word (German falls
+     *  back to English). Affects lookup, segmentation, and breakdowns. */
+    @Volatile var fallback: Dictionary? = null
+
     val entryCount: Long by lazy {
         db.compileStatement("SELECT COUNT(*) FROM entries").simpleQueryForLong()
     }
@@ -42,6 +46,7 @@ class Dictionary private constructor(private val db: SQLiteDatabase) {
                 out.add(DictEntry(c.getString(0), c.getString(1), c.getString(2), c.getString(3).split('/')))
             }
         }
+        if (out.isEmpty()) fallback?.let { return it.lookup(word) }
         return out
     }
 
@@ -109,6 +114,20 @@ class Dictionary private constructor(private val db: SQLiteDatabase) {
             instances.keys.filter { it != keep }.forEach { lang ->
                 instances.remove(lang)?.db?.close()
             }
+        }
+
+        /** Opens (building if needed) the dictionary for [lang] and settles
+         *  the fallback/unload policy: English stands alone and unloads
+         *  everything else; German keeps English open as its fallback. */
+        fun activate(context: Context, lang: String, onProgress: ((Int) -> Unit)? = null): Dictionary {
+            val d = get(context, lang, onProgress)
+            if (lang == LANG_EN) {
+                d.fallback = null
+                releaseOthers(LANG_EN)
+            } else {
+                d.fallback = get(context, LANG_EN)
+            }
+            return d
         }
 
         /**

@@ -73,8 +73,9 @@ class ReaderService : AccessibilityService() {
 
     private fun loadDict(lang: String) {
         try {
-            val d = Dictionary.get(this, lang)
-            Log.i(TAG, "dictionary '$lang' ready: ${d.entryCount} entries")
+            val d = Dictionary.activate(this, lang)
+            Log.i(TAG, "dictionary '$lang' ready: ${d.entryCount} entries" +
+                if (d.fallback != null) " (with English fallback)" else "")
         } catch (t: Throwable) {
             Log.e(TAG, "dictionary '$lang' load failed", t)
         }
@@ -82,12 +83,20 @@ class ReaderService : AccessibilityService() {
 
     /** The dictionary for the enabled definition language. If it isn't open
      *  yet (first use, or the user just switched languages), kicks off a
-     *  background build/open and returns null; unused languages are closed. */
+     *  background build/open and returns null. English stands alone (other
+     *  languages are closed); German keeps English open as its fallback. */
     private fun currentDict(): Dictionary? {
         val lang = Prefs.defLang(this)
-        Dictionary.loaded(lang)?.let {
-            Dictionary.releaseOthers(lang)
-            return it
+        val d = Dictionary.loaded(lang)
+        if (d != null) {
+            if (lang == Dictionary.LANG_EN) {
+                Dictionary.releaseOthers(lang)
+            } else if (d.fallback == null) {
+                // English not open yet (or was closed): wire it back in.
+                val en = Dictionary.loaded(Dictionary.LANG_EN)
+                if (en != null) d.fallback = en else executor.execute { loadDict(lang) }
+            }
+            return d
         }
         val pct = Dictionary.buildProgress
         toast(if (pct >= 0) getString(R.string.status_dict_building, pct)

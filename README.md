@@ -28,8 +28,9 @@ accessibility APIs (no OCR, no screenshots) and is never stored or transmitted.
   against **[CC-CEDICT](https://cc-cedict.org/)** (124k+ English entries) or
   **[HanDeDict](https://handedict.zydeo.net/)** (160k+ German entries),
   selectable in settings. Both are bundled gzipped; each is built into its
-  own SQLite database the first time that language is enabled, and only the
-  enabled dictionary is kept open.
+  own SQLite database the first time that language is enabled. English
+  stands alone; German mode keeps English open as a fallback for words
+  HanDeDict doesn't cover.
 - CC-CEDICT's numbered pinyin is converted on the fly to zhuyin (ㄊㄞˊ ㄨㄢ)
   or diacritic pinyin (Tái wān), colored by tone
   (1 red, 2 green, 3 blue, 4 purple, 5 gray).

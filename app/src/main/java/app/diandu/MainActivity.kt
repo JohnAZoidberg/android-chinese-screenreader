@@ -133,13 +133,12 @@ class MainActivity : Activity() {
         }
         executor.execute {
             try {
-                val d = Dictionary.get(this, lang) { pct ->
+                val d = Dictionary.activate(this, lang) { pct ->
                     runOnUiThread {
                         dictProgress.progress = pct
                         dictStatus.text = getString(R.string.status_dict_building, pct)
                     }
                 }
-                Dictionary.releaseOthers(lang)
                 runOnUiThread {
                     if (Prefs.defLang(this) != lang) return@runOnUiThread
                     dictProgress.visibility = android.view.View.GONE
