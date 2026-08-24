@@ -21,9 +21,10 @@ data class WordMatch(
 )
 
 /**
- * CC-CEDICT backed dictionary. On first use, the bundled gzipped CEDICT file is
- * parsed into a SQLite database (~125k entries, a few seconds); afterwards
- * lookups are indexed exact matches on the simplified/traditional headword.
+ * One dictionary in CEDICT format: CC-CEDICT (Chinese-English, "en") or
+ * HanDeDict (Chinese-German, "de"). Each language is its own SQLite database,
+ * built lazily from the bundled gzipped file the first time that language is
+ * used — only the enabled dictionary ever costs build time or disk space.
  */
 class Dictionary private constructor(private val db: SQLiteDatabase) {
 
@@ -54,7 +55,6 @@ class Dictionary private constructor(private val db: SQLiteDatabase) {
         for (len in SEG_MAX_LEN downTo 1) {
             for (start in index downTo maxOf(0, index - len + 1)) {
                 if (start + len > text.length) continue
-                if (start + len <= index) break
                 val word = text.substring(start, start + len)
                 if (!word.all { isChinese(it) }) continue
                 val entries = lookup(word)
@@ -65,15 +65,24 @@ class Dictionary private constructor(private val db: SQLiteDatabase) {
         return WordMatch(text.substring(index, index + 1), index, 1, emptyList())
     }
 
+    private class Source(val asset: String, val dbName: String, val gzBytes: Long)
+
     companion object {
+        const val LANG_EN = "en"
+        const val LANG_DE = "de"
+
         private const val SEG_MAX_LEN = 8
-        private const val DB_NAME = "cedict.db"
-        // Gzipped CC-CEDICT. Named .dat because AAPT silently strips a .gz
-        // extension and stores the asset decompressed under the inner name.
-        private const val ASSET = "cedict.dat"
+
+        private val SOURCES = mapOf(
+            // "cedict.db" matches the database name of app versions <= 0.1,
+            // so existing installs don't rebuild.
+            LANG_EN to Source("cedict.dat", "cedict.db", 3_970_000L),
+            LANG_DE to Source("handedict.dat", "handedict.db", 6_141_000L),
+        )
+
         private val LINE_RE = Regex("""^(\S+) (\S+) \[([^\]]*)\] /(.+)/\s*$""")
 
-        @Volatile private var instance: Dictionary? = null
+        private val instances = HashMap<String, Dictionary>()
         @Volatile var buildProgress: Int = -1 // 0..100 while building, -1 otherwise
             private set
 
@@ -86,24 +95,39 @@ class Dictionary private constructor(private val db: SQLiteDatabase) {
 
         fun hasChinese(s: CharSequence): Boolean = s.any { isChinese(it) }
 
-        fun isReady(context: Context): Boolean = context.getDatabasePath(DB_NAME).exists()
+        fun isReady(context: Context, lang: String): Boolean =
+            context.getDatabasePath(SOURCES.getValue(lang).dbName).exists()
+
+        /** The dictionary for [lang] if it is already open, without building. */
+        @Synchronized
+        fun loaded(lang: String): Dictionary? = instances[lang]
+
+        /** Closes and drops every open dictionary except [keep], releasing
+         *  its connection and page cache — only the enabled language stays. */
+        @Synchronized
+        fun releaseOthers(keep: String) {
+            instances.keys.filter { it != keep }.forEach { lang ->
+                instances.remove(lang)?.db?.close()
+            }
+        }
 
         /**
-         * Returns the dictionary, building the database from the bundled
-         * CEDICT file if needed. Call from a background thread on first run.
+         * Returns the dictionary for [lang], building its database from the
+         * bundled file if needed. Call from a background thread on first run.
          */
         @Synchronized
-        fun get(context: Context, onProgress: ((Int) -> Unit)? = null): Dictionary {
-            instance?.let { return it }
+        fun get(context: Context, lang: String, onProgress: ((Int) -> Unit)? = null): Dictionary {
+            instances[lang]?.let { return it }
+            val source = SOURCES.getValue(lang)
             val appContext = context.applicationContext
-            val dbFile = appContext.getDatabasePath(DB_NAME)
+            val dbFile = appContext.getDatabasePath(source.dbName)
             if (!dbFile.exists()) {
                 dbFile.parentFile?.mkdirs()
                 val tmp = java.io.File(dbFile.path + ".tmp")
                 tmp.delete()
                 val db = SQLiteDatabase.openOrCreateDatabase(tmp, null)
                 try {
-                    build(appContext, db, onProgress)
+                    build(appContext, db, source, onProgress)
                     db.close()
                     tmp.renameTo(dbFile)
                 } catch (t: Throwable) {
@@ -115,13 +139,12 @@ class Dictionary private constructor(private val db: SQLiteDatabase) {
                 }
             }
             val db = SQLiteDatabase.openDatabase(dbFile.path, null, SQLiteDatabase.OPEN_READONLY)
-            return Dictionary(db).also { instance = it }
+            return Dictionary(db).also { instances[lang] = it }
         }
 
-        private fun build(context: Context, db: SQLiteDatabase, onProgress: ((Int) -> Unit)?) {
+        private fun build(context: Context, db: SQLiteDatabase, source: Source, onProgress: ((Int) -> Unit)?) {
             db.execSQL("CREATE TABLE entries (trad TEXT NOT NULL, simp TEXT NOT NULL, pinyin TEXT NOT NULL, defs TEXT NOT NULL)")
-            val totalBytes = 3_970_000f // compressed size, progress approximation
-            val counting = object : java.io.FilterInputStream(context.assets.open(ASSET)) {
+            val counting = object : java.io.FilterInputStream(context.assets.open(source.asset)) {
                 var read = 0L
                 override fun read(b: ByteArray, off: Int, len: Int): Int =
                     super.read(b, off, len).also { if (it > 0) read += it }
@@ -142,7 +165,7 @@ class Dictionary private constructor(private val db: SQLiteDatabase) {
                     stmt.bindString(4, m.groupValues[4])
                     stmt.executeInsert()
                     if (++n % 2000 == 0) {
-                        val pct = (counting.read / totalBytes * 100).toInt().coerceIn(0, 99)
+                        val pct = (counting.read / source.gzBytes.toFloat() * 100).toInt().coerceIn(0, 99)
                         buildProgress = pct
                         onProgress?.invoke(pct)
                     }

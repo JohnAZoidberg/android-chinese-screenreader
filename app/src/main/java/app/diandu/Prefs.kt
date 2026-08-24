@@ -8,6 +8,7 @@ object Prefs {
     private const val KEY_ZHUYIN = "zhuyin"
     private const val KEY_TRADITIONAL = "traditional"
     private const val KEY_AUTO_RESCAN = "auto_rescan"
+    private const val KEY_DEF_LANG = "def_lang"
 
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -19,6 +20,10 @@ object Prefs {
 
     fun autoRescan(c: Context): Boolean = prefs(c).getBoolean(KEY_AUTO_RESCAN, true)
     fun setAutoRescan(c: Context, v: Boolean) = prefs(c).edit().putBoolean(KEY_AUTO_RESCAN, v).apply()
+
+    /** Definition language: Dictionary.LANG_EN or Dictionary.LANG_DE. */
+    fun defLang(c: Context): String = prefs(c).getString(KEY_DEF_LANG, Dictionary.LANG_EN)!!
+    fun setDefLang(c: Context, v: String) = prefs(c).edit().putString(KEY_DEF_LANG, v).apply()
 
     /** Phonetic rendering honoring the zhuyin/pinyin preference. */
     fun renderPhonetic(c: Context, numberedPinyin: String): List<Pinyin.Syllable> =

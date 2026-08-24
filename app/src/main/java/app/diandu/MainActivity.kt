@@ -91,6 +91,13 @@ class MainActivity : Activity() {
         root.addView(prefRow(getString(R.string.pref_script),
             getString(R.string.pref_trad), getString(R.string.pref_simp),
             Prefs.traditional(this)) { Prefs.setTraditional(this, it) }, lp(dp(4)))
+        root.addView(prefRow(getString(R.string.pref_deflang),
+            getString(R.string.pref_lang_en), getString(R.string.pref_lang_de),
+            Prefs.defLang(this) == Dictionary.LANG_EN) { en ->
+            Prefs.setDefLang(this,
+                if (en) Dictionary.LANG_EN else Dictionary.LANG_DE)
+            ensureDictionary()
+        }, lp(dp(4)))
         root.addView(Switch(this).apply {
             text = getString(R.string.pref_autorescan)
             textSize = 15f
@@ -116,26 +123,30 @@ class MainActivity : Activity() {
         LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
     ).apply { this.topMargin = topMargin; gravity = Gravity.START }
 
+    /** Builds/opens the dictionary for the enabled definition language and
+     *  closes the other one — only the enabled dictionary stays open. */
     private fun ensureDictionary() {
-        if (Dictionary.isReady(this)) {
-            executor.execute {
-                val count = Dictionary.get(this).entryCount
-                runOnUiThread { dictStatus.text = getString(R.string.status_dict_ready, "%,d".format(count)) }
-            }
-            return
+        val lang = Prefs.defLang(this)
+        if (!Dictionary.isReady(this, lang)) {
+            dictProgress.visibility = android.view.View.VISIBLE
+            dictStatus.text = getString(R.string.status_dict_building, 0)
         }
-        dictProgress.visibility = android.view.View.VISIBLE
-        dictStatus.text = getString(R.string.status_dict_building, 0)
         executor.execute {
-            val d = Dictionary.get(this) { pct ->
-                runOnUiThread {
-                    dictProgress.progress = pct
-                    dictStatus.text = getString(R.string.status_dict_building, pct)
+            try {
+                val d = Dictionary.get(this, lang) { pct ->
+                    runOnUiThread {
+                        dictProgress.progress = pct
+                        dictStatus.text = getString(R.string.status_dict_building, pct)
+                    }
                 }
-            }
-            runOnUiThread {
-                dictProgress.visibility = android.view.View.GONE
-                dictStatus.text = getString(R.string.status_dict_ready, "%,d".format(d.entryCount))
+                Dictionary.releaseOthers(lang)
+                runOnUiThread {
+                    if (Prefs.defLang(this) != lang) return@runOnUiThread
+                    dictProgress.visibility = android.view.View.GONE
+                    dictStatus.text = getString(R.string.status_dict_ready, "%,d".format(d.entryCount))
+                }
+            } catch (t: Throwable) {
+                runOnUiThread { dictStatus.text = t.message ?: "dictionary error" }
             }
         }
     }

@@ -63,20 +63,37 @@ class ReaderService : AccessibilityService() {
     private var scannedPackage: String? = null
     private var selection: CharRef? = null
     private var currentMatch: WordMatch? = null
-    private var dict: Dictionary? = null
 
     override fun onServiceConnected() {
         Log.i(TAG, "service connected")
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
-        executor.execute {
-            try {
-                dict = Dictionary.get(this)
-                Log.i(TAG, "dictionary ready: ${dict?.entryCount} entries")
-            } catch (t: Throwable) {
-                Log.e(TAG, "dictionary load failed", t)
-            }
-        }
+        executor.execute { loadDict(Prefs.defLang(this)) }
         showFloatingButton()
+    }
+
+    private fun loadDict(lang: String) {
+        try {
+            val d = Dictionary.get(this, lang)
+            Log.i(TAG, "dictionary '$lang' ready: ${d.entryCount} entries")
+        } catch (t: Throwable) {
+            Log.e(TAG, "dictionary '$lang' load failed", t)
+        }
+    }
+
+    /** The dictionary for the enabled definition language. If it isn't open
+     *  yet (first use, or the user just switched languages), kicks off a
+     *  background build/open and returns null; unused languages are closed. */
+    private fun currentDict(): Dictionary? {
+        val lang = Prefs.defLang(this)
+        Dictionary.loaded(lang)?.let {
+            Dictionary.releaseOthers(lang)
+            return it
+        }
+        val pct = Dictionary.buildProgress
+        toast(if (pct >= 0) getString(R.string.status_dict_building, pct)
+              else getString(R.string.status_dict_loading))
+        executor.execute { loadDict(lang) }
+        return null
     }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -139,14 +156,14 @@ class ReaderService : AccessibilityService() {
         val size = dp(52)
         val button = TextView(this).apply {
             text = "讀"
-            setTextColor(Color.WHITE)
+            setTextColor(0x33FFFFFF)
             textSize = 22f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(0xE6C62828.toInt())
-                setStroke(dp(2), 0x66FFFFFF)
+                setColor(Color.TRANSPARENT)
+                setStroke(dp(2), 0x1AFFFFFF)
             }
         }
         val params = WindowManager.LayoutParams(
@@ -209,13 +226,8 @@ class ReaderService : AccessibilityService() {
     // ---------------------------------------------------------- reading mode
 
     private fun enterReadingMode() {
-        Log.i(TAG, "enterReadingMode, dict loaded=${dict != null}")
-        val d = dict
-        if (d == null) {
-            val pct = Dictionary.buildProgress
-            toast(if (pct >= 0) getString(R.string.status_dict_building, pct) else "Dictionary not ready yet")
-            return
-        }
+        if (currentDict() == null) return
+        Log.i(TAG, "enterReadingMode, dict ready")
         setButtonVisible(false)
         val snap = ScreenScanner.scan(this)
         Log.i(TAG, "scan: ${snap.runs.size} runs, ${snap.order.size} tappable chars")
@@ -447,7 +459,7 @@ class ReaderService : AccessibilityService() {
 
     private fun select(ref: CharRef) {
         val snap = snapshot ?: return
-        val d = dict ?: return
+        val d = currentDict() ?: return
         selection = ref
         val run = snap.runs[ref.run]
         val match = d.matchAt(run.text, ref.index) ?: return
@@ -459,7 +471,7 @@ class ReaderService : AccessibilityService() {
      *  run and at non-Chinese characters. */
     private fun adjustSelection(delta: Int) {
         val snap = snapshot ?: return
-        val d = dict ?: return
+        val d = currentDict() ?: return
         val sel = selection ?: return
         val match = currentMatch ?: return
         val run = snap.runs.getOrNull(sel.run) ?: return
@@ -487,7 +499,7 @@ class ReaderService : AccessibilityService() {
 
         val entries = match.entries
         if (entries.isEmpty()) {
-            if (match.length in 2..4 && dict != null) {
+            if (match.length in 2..4 && Dictionary.loaded(Prefs.defLang(this)) != null) {
                 renderPerCharBreakdown(match)
             } else {
                 word.text = match.word
@@ -553,7 +565,7 @@ class ReaderService : AccessibilityService() {
     private fun renderPerCharBreakdown(match: WordMatch) {
         val word = tvWord ?: return
         val defs = tvDefs ?: return
-        val d = dict ?: return
+        val d = currentDict() ?: return
         val perChar = match.word.map { d.lookup(it.toString()) }
 
         val readings = perChar.map { entries ->

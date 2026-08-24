@@ -25,8 +25,11 @@ accessibility APIs (no OCR, no screenshots) and is never stored or transmitted.
   [`EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY`](https://developer.android.com/reference/android/view/accessibility/AccessibilityNodeInfo#EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY)
   (API 26+). This is how a tap maps to an exact character without OCR.
 - The tapped character is expanded to a word by longest-match segmentation
-  against **[CC-CEDICT](https://cc-cedict.org/)** (124k+ entries, bundled,
-  loaded into SQLite on first launch).
+  against **[CC-CEDICT](https://cc-cedict.org/)** (124k+ English entries) or
+  **[HanDeDict](https://handedict.zydeo.net/)** (160k+ German entries),
+  selectable in settings. Both are bundled gzipped; each is built into its
+  own SQLite database the first time that language is enabled, and only the
+  enabled dictionary is kept open.
 - CC-CEDICT's numbered pinyin is converted on the fly to zhuyin (ㄊㄞˊ ㄨㄢ)
   or diacritic pinyin (Tái wān), colored by tone
   (1 red, 2 green, 3 blue, 4 purple, 5 gray).
@@ -68,6 +71,11 @@ auto-provisions a compiler toolchain if needed.
 ## License
 
 - App code: [MIT](LICENSE).
-- Dictionary data: [CC-CEDICT](https://cc-cedict.org/), © CC-CEDICT
-  contributors, licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
-  (bundled unmodified, gzipped, at `app/src/main/assets/cedict.dat`).
+- Dictionary data:
+  - [CC-CEDICT](https://cc-cedict.org/), © CC-CEDICT contributors, licensed
+    [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) (bundled
+    unmodified, gzipped, at `app/src/main/assets/cedict.dat`).
+  - [HanDeDict](https://handedict.zydeo.net/), © HanDeDict contributors,
+    licensed [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/)
+    (bundled at `app/src/main/assets/handedict.dat`, gzipped, edit-history
+    comments stripped from the [upstream file](https://github.com/gugray/HanDeDict)).
