@@ -26,6 +26,10 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // The theme's action bar isn't visibly drawn but its title node shows
+        // up in the accessibility tree as a phantom tap target for our own
+        // reading mode; the layout has its own title.
+        actionBar?.hide()
 
         fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
