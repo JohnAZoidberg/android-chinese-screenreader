@@ -496,14 +496,6 @@ class ReaderService : AccessibilityService() {
                     i, i + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
         }
-        // Show the other script when it differs (traditional vs simplified).
-        val alt = mainEntry.let { if (trad) it.simp else it.trad }
-        if (alt != primary) {
-            val start = head.length
-            head.append("  〔$alt〕")
-            head.setSpan(ForegroundColorSpan(0xFF888888.toInt()), start, head.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            head.setSpan(RelativeSizeSpan(0.55f), start, head.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        }
         word.text = head
 
         val sb = SpannableStringBuilder()
@@ -577,7 +569,6 @@ class ReaderService : AccessibilityService() {
         sb.setSpan(ForegroundColorSpan(0xFF777777.toInt()), s, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         sb.setSpan(RelativeSizeSpan(0.85f), s, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
 
-        val trad = Prefs.traditional(this)
         for ((i, allEntries) in perChar.withIndex()) {
             // List the preferred reading first.
             val entries = allEntries.sortedWith(ENTRY_PREFERENCE)
@@ -601,10 +592,6 @@ class ReaderService : AccessibilityService() {
                 s = sb.length
                 sb.append(" — ").append(e.defs.joinToString("; "))
                 sb.setSpan(ForegroundColorSpan(0xFFDDDDDD.toInt()), s, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                val form = if (trad) e.trad else e.simp
-                if (form != match.word[i].toString()) {
-                    sb.insert(s, " ($form)")
-                }
             }
         }
         defs.text = sb
