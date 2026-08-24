@@ -25,6 +25,7 @@
     <string name="toast_no_text">No readable Chinese text found on this screen</string>
     <string name="hint_tap">Tap any Chinese character</string>
     <string name="toast_copied">Copied %1$s</string>
+    <string name="hint_headword_copies">Tap this to copy the selected characters</string>
     <string name="no_entry">No dictionary entry</string>
     <string name="no_entry_breakdown">No exact entry — per-character readings:</string>
 </resources>

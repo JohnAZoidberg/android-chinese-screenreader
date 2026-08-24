@@ -4,7 +4,6 @@ import android.accessibilityservice.AccessibilityService
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.res.Configuration
-import android.os.Build
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -399,13 +398,15 @@ class ReaderService : AccessibilityService() {
 
     private fun copySelection() {
         val word = currentMatch?.word ?: run {
-            toast(getString(R.string.hint_tap))
+            toast(getString(R.string.hint_headword_copies))
             return
         }
         val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("DianDu", word))
-        // Android 13+ shows its own clipboard confirmation overlay.
-        if (Build.VERSION.SDK_INT < 33) toast(getString(R.string.toast_copied, word))
+        // Android 13+ shows its own clipboard confirmation too, but that one
+        // is layered below accessibility overlays and hides behind our panel,
+        // so always show our own bubble in front.
+        toast(getString(R.string.toast_copied, word))
     }
 
     // ------------------------------------------------------------- selection
