@@ -37,6 +37,7 @@ class ReaderService : AccessibilityService() {
     companion object {
         const val TAG = "DianDu"
         private const val AUTO_RESCAN_DEBOUNCE_MS = 500L
+        private const val APP_SWITCH_CHECK_DELAY_MS = 250L
     }
 
     private val executor = Executors.newSingleThreadExecutor()
@@ -51,6 +52,7 @@ class ReaderService : AccessibilityService() {
     private var tvDefs: TextView? = null
 
     private var snapshot: ScreenSnapshot? = null
+    private var scannedPackage: String? = null
     private var selection: CharRef? = null
     private var currentMatch: WordMatch? = null
     private var dict: Dictionary? = null
@@ -71,13 +73,28 @@ class ReaderService : AccessibilityService() {
 
     private val handler = Handler(Looper.getMainLooper())
     private val autoRescanRunnable = Runnable { autoRescan() }
+    private val appSwitchCheck = Runnable {
+        // Reading mode belongs to the app it scanned; when the foreground
+        // app changes (app closed, home pressed, switched away), leave it.
+        val scanned = scannedPackage
+        val active = rootInActiveWindow?.packageName?.toString()
+        if (overlay != null && scanned != null && active != null &&
+            active != scanned && active != packageName) {
+            Log.i(TAG, "foreground app changed $scanned -> $active, exiting reading mode")
+            exitReadingMode()
+        }
+    }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (overlay == null || event == null) return
+        if (event.packageName == packageName) return
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            handler.removeCallbacks(appSwitchCheck)
+            handler.postDelayed(appSwitchCheck, APP_SWITCH_CHECK_DELAY_MS)
+        }
         // While reading mode is up, the app underneath may still change on
         // its own (incoming messages, animations, live content). Debounce the
         // change events and re-scan so tap targets stay in sync.
-        if (overlay == null || event == null) return
-        if (event.packageName == packageName) return
         if (!Prefs.autoRescan(this)) return
         handler.removeCallbacks(autoRescanRunnable)
         handler.postDelayed(autoRescanRunnable, AUTO_RESCAN_DEBOUNCE_MS)
@@ -195,14 +212,18 @@ class ReaderService : AccessibilityService() {
             return
         }
         snapshot = snap
+        scannedPackage = rootInActiveWindow?.packageName?.toString()
         selection = null
         if (overlay == null) buildOverlay()
         showHint()
     }
 
     private fun exitReadingMode() {
+        handler.removeCallbacks(autoRescanRunnable)
+        handler.removeCallbacks(appSwitchCheck)
         removeOverlay()
         snapshot = null
+        scannedPackage = null
         selection = null
         setButtonVisible(true)
     }
