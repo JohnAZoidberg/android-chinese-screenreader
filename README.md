@@ -37,7 +37,8 @@ accessibility APIs (no OCR, no screenshots) and is never stored or transmitted.
 2. Enable **DianDu screen reader** in *Settings → Accessibility*.
 3. A floating 讀 button appears; drag it wherever you like.
 4. Tap it → tap any Chinese character → read. ◀ ▶ step through characters,
-   ⧉ copies the selected word, ✕ exits reading mode. If the screen changes
+   ⊖ ⊕ shrink/grow the selection one character at a time, ⧉ copies the
+   selected word, ✕ exits reading mode. If the screen changes
    underneath, DianDu re-scans automatically (can be disabled in settings).
 
 ## Building

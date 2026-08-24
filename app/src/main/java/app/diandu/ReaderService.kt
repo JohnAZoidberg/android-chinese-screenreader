@@ -38,6 +38,10 @@ class ReaderService : AccessibilityService() {
         private const val AUTO_RESCAN_DEBOUNCE_MS = 500L
         private const val APP_SWITCH_CHECK_DELAY_MS = 250L
         private const val MESSAGE_DURATION_MS = 2000L
+        private val ENTRY_PREFERENCE = compareBy<DictEntry>(
+            { it.pinyin.firstOrNull()?.isUpperCase() == true },
+            { -it.defs.size },
+        )
     }
 
     private val executor = Executors.newSingleThreadExecutor()
@@ -97,8 +101,11 @@ class ReaderService : AccessibilityService() {
         }
         // While reading mode is up, the app underneath may still change on
         // its own (incoming messages, animations, live content). Debounce the
-        // change events and re-scan so tap targets stay in sync.
+        // change events and re-scan so tap targets stay in sync. Only the
+        // scanned app's own events count: the status bar (clock ticks!) and
+        // other system windows churn constantly without moving its text.
         if (!Prefs.autoRescan(this)) return
+        if (event.packageName?.toString() != scannedPackage) return
         handler.removeCallbacks(autoRescanRunnable)
         handler.postDelayed(autoRescanRunnable, AUTO_RESCAN_DEBOUNCE_MS)
     }
@@ -236,16 +243,29 @@ class ReaderService : AccessibilityService() {
     private fun autoRescan() {
         if (overlay == null) return
         val prevSel = selection
+        val prevMatch = currentMatch
         val prevRunText = prevSel?.let { snapshot?.runs?.getOrNull(it.run)?.text }
+        val prevRect = prevSel?.let { snapshot?.runs?.getOrNull(it.run)?.rects?.getOrNull(it.index) }
         val snap = ScreenScanner.scan(this)
         Log.i(TAG, "auto-rescan: ${snap.runs.size} runs, ${snap.order.size} tappable chars")
         snapshot = snap
         // Re-select the same character if its text run still exists on screen;
-        // otherwise drop the highlight but keep the definition panel as-is.
-        if (prevSel != null && prevRunText != null) {
-            val runIdx = snap.runs.indexOfFirst { it.text == prevRunText }
-            if (runIdx >= 0 && prevSel.index < snap.runs[runIdx].text.length) {
-                select(CharRef(runIdx, prevSel.index))
+        // several runs can share the same text (duplicate title views), so
+        // prefer the one closest to where the selection was. The match (incl.
+        // any manual ⊖⊕ adjustment) carries over since the text is identical.
+        if (prevSel != null && prevRunText != null && prevMatch != null) {
+            val best = snap.runs.withIndex()
+                .filter { it.value.text == prevRunText }
+                .minByOrNull { (_, run) ->
+                    val r = run.rects.getOrNull(prevSel.index) ?: return@minByOrNull Float.MAX_VALUE
+                    val old = prevRect ?: return@minByOrNull 0f
+                    val dx = r.centerX() - old.centerX()
+                    val dy = r.centerY() - old.centerY()
+                    dx * dx + dy * dy
+                }
+            if (best != null) {
+                selection = CharRef(best.index, prevSel.index)
+                applyMatch(best.value, prevMatch)
                 return
             }
         }
@@ -338,6 +358,10 @@ class ReaderService : AccessibilityService() {
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         nav.addView(navButton("▶") { step(+1) },
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        nav.addView(navButton("⊖") { adjustSelection(-1) },
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        nav.addView(navButton("⊕") { adjustSelection(+1) },
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         nav.addView(navButton("⧉") { copySelection() },
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         nav.addView(navButton("✕") { exitReadingMode() },
@@ -411,6 +435,28 @@ class ReaderService : AccessibilityService() {
         selection = ref
         val run = snap.runs[ref.run]
         val match = d.matchAt(run.text, ref.index) ?: return
+        applyMatch(run, match)
+    }
+
+    /** Grow (⊕) or shrink (⊖) the selection by one character at its right
+     *  edge; the start stays anchored. Growing stops at the end of the text
+     *  run and at non-Chinese characters. */
+    private fun adjustSelection(delta: Int) {
+        val snap = snapshot ?: return
+        val d = dict ?: return
+        val sel = selection ?: return
+        val match = currentMatch ?: return
+        val run = snap.runs.getOrNull(sel.run) ?: return
+        val newLen = match.length + delta
+        if (newLen < 1) return
+        val end = match.start + newLen
+        if (end > run.text.length) return
+        if (delta > 0 && !Dictionary.isChinese(run.text[end - 1])) return
+        val word = run.text.substring(match.start, end)
+        applyMatch(run, WordMatch(word, match.start, newLen, d.lookup(word)))
+    }
+
+    private fun applyMatch(run: TextRun, match: WordMatch) {
         currentMatch = match
 
         highlightView?.rects = mergeLineRects(
@@ -425,8 +471,12 @@ class ReaderService : AccessibilityService() {
 
         val entries = match.entries
         if (entries.isEmpty()) {
-            word.text = match.word
-            defs.text = getString(R.string.no_entry)
+            if (match.length in 2..4 && dict != null) {
+                renderPerCharBreakdown(match)
+            } else {
+                word.text = match.word
+                defs.text = getString(R.string.no_entry)
+            }
             return
         }
 
@@ -435,8 +485,9 @@ class ReaderService : AccessibilityService() {
 
         // Headword in the preferred script, characters colored by the tones
         // of the first entry.
-        val primary = formOf(entries[0])
-        val firstSyllables = Prefs.renderPhonetic(this, entries[0].pinyin)
+        val mainEntry = preferredEntry(entries) ?: entries[0]
+        val primary = formOf(mainEntry)
+        val firstSyllables = Prefs.renderPhonetic(this, mainEntry.pinyin)
         val head = SpannableStringBuilder(primary)
         if (firstSyllables.size == primary.length) {
             for (i in firstSyllables.indices) {
@@ -445,7 +496,7 @@ class ReaderService : AccessibilityService() {
             }
         }
         // Show the other script when it differs (traditional vs simplified).
-        val alt = entries[0].let { if (trad) it.simp else it.trad }
+        val alt = mainEntry.let { if (trad) it.simp else it.trad }
         if (alt != primary) {
             val start = head.length
             head.append("  〔$alt〕")
@@ -488,6 +539,77 @@ class ReaderService : AccessibilityService() {
         (defs.parent as? ScrollView)?.scrollTo(0, 0)
     }
 
+    /** A manually grown selection with no exact dictionary entry: keep the
+     *  phrase readable by synthesizing the pronunciation character by
+     *  character, with each character's own entries listed below. */
+    private fun renderPerCharBreakdown(match: WordMatch) {
+        val word = tvWord ?: return
+        val defs = tvDefs ?: return
+        val d = dict ?: return
+        val perChar = match.word.map { d.lookup(it.toString()) }
+
+        val readings = perChar.map { entries ->
+            preferredEntry(entries)?.let { Prefs.renderPhonetic(this, it.pinyin).firstOrNull() }
+                ?: Pinyin.Syllable("?", 0)
+        }
+
+        val head = SpannableStringBuilder(match.word)
+        for (i in readings.indices) {
+            head.setSpan(ForegroundColorSpan(toneColor(readings[i].tone)),
+                i, i + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        word.text = head
+
+        val sb = SpannableStringBuilder()
+        for ((i, syl) in readings.withIndex()) {
+            if (i > 0) sb.append(" ")
+            val s = sb.length
+            sb.append(syl.text)
+            sb.setSpan(ForegroundColorSpan(toneColor(syl.tone)), s, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        sb.setSpan(StyleSpan(Typeface.BOLD), 0, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        sb.setSpan(RelativeSizeSpan(1.15f), 0, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+
+        sb.append("\n")
+        var s = sb.length
+        sb.append(getString(R.string.no_entry_breakdown))
+        sb.setSpan(ForegroundColorSpan(0xFF777777.toInt()), s, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        sb.setSpan(RelativeSizeSpan(0.85f), s, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+
+        val trad = Prefs.traditional(this)
+        for ((i, allEntries) in perChar.withIndex()) {
+            // List the preferred reading first.
+            val entries = allEntries.sortedWith(ENTRY_PREFERENCE)
+            sb.append("\n\n")
+            s = sb.length
+            sb.append(match.word[i]).append("  ")
+            sb.setSpan(StyleSpan(Typeface.BOLD), s, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            sb.setSpan(ForegroundColorSpan(Color.WHITE), s, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            if (entries.isEmpty()) {
+                s = sb.length
+                sb.append(getString(R.string.no_entry))
+                sb.setSpan(ForegroundColorSpan(0xFF777777.toInt()), s, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                continue
+            }
+            for ((n, e) in entries.withIndex()) {
+                if (n > 0) sb.append("\n     ")
+                s = sb.length
+                sb.append(Prefs.renderPhonetic(this, e.pinyin).joinToString(" ") { it.text })
+                val tone = Prefs.renderPhonetic(this, e.pinyin).firstOrNull()?.tone ?: 0
+                sb.setSpan(ForegroundColorSpan(toneColor(tone)), s, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                s = sb.length
+                sb.append(" — ").append(e.defs.joinToString("; "))
+                sb.setSpan(ForegroundColorSpan(0xFFDDDDDD.toInt()), s, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                val form = if (trad) e.trad else e.simp
+                if (form != match.word[i].toString()) {
+                    sb.insert(s, " ($form)")
+                }
+            }
+        }
+        defs.text = sb
+        (defs.parent as? ScrollView)?.scrollTo(0, 0)
+    }
+
     /** One box around the whole word rather than per character: union
      *  consecutive character rects that sit on the same text line, starting
      *  a new box only at a line wrap. */
@@ -505,6 +627,12 @@ class ReaderService : AccessibilityService() {
         }
         return out
     }
+
+    /** For characters/words with several entries (多音字), prefer the common
+     *  reading: not a capitalized proper noun, then the one with more
+     *  definitions (读 dú beats the pause-mark reading dòu). */
+    private fun preferredEntry(entries: List<DictEntry>): DictEntry? =
+        entries.sortedWith(ENTRY_PREFERENCE).firstOrNull()
 
     private fun toneColor(tone: Int): Int = when (tone) {
         1 -> 0xFFEF5350.toInt() // red
