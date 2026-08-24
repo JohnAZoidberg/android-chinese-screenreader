@@ -13,6 +13,7 @@ import android.widget.ProgressBar
 import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.ScrollView
+import android.widget.Switch
 import android.widget.TextView
 import java.util.concurrent.Executors
 
@@ -86,6 +87,12 @@ class MainActivity : Activity() {
         root.addView(prefRow(getString(R.string.pref_script),
             getString(R.string.pref_trad), getString(R.string.pref_simp),
             Prefs.traditional(this)) { Prefs.setTraditional(this, it) }, lp(dp(4)))
+        root.addView(Switch(this).apply {
+            text = getString(R.string.pref_autorescan)
+            textSize = 15f
+            isChecked = Prefs.autoRescan(this@MainActivity)
+            setOnCheckedChangeListener { _, v -> Prefs.setAutoRescan(this@MainActivity, v) }
+        }, lp(dp(12)))
         root.addView(TextView(this).apply {
             text = getString(R.string.howto)
             textSize = 14f

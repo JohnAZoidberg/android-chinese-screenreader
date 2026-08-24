@@ -12,6 +12,8 @@ import android.graphics.PixelFormat
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.Handler
+import android.os.Looper
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
@@ -32,7 +34,10 @@ import java.util.concurrent.Executors
 
 class ReaderService : AccessibilityService() {
 
-    companion object { const val TAG = "DianDu" }
+    companion object {
+        const val TAG = "DianDu"
+        private const val AUTO_RESCAN_DEBOUNCE_MS = 500L
+    }
 
     private val executor = Executors.newSingleThreadExecutor()
     private lateinit var wm: WindowManager
@@ -64,10 +69,24 @@ class ReaderService : AccessibilityService() {
         showFloatingButton()
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
+    private val handler = Handler(Looper.getMainLooper())
+    private val autoRescanRunnable = Runnable { autoRescan() }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        // While reading mode is up, the app underneath may still change on
+        // its own (incoming messages, animations, live content). Debounce the
+        // change events and re-scan so tap targets stay in sync.
+        if (overlay == null || event == null) return
+        if (event.packageName == packageName) return
+        if (!Prefs.autoRescan(this)) return
+        handler.removeCallbacks(autoRescanRunnable)
+        handler.postDelayed(autoRescanRunnable, AUTO_RESCAN_DEBOUNCE_MS)
+    }
+
     override fun onInterrupt() = Unit
 
     override fun onDestroy() {
+        handler.removeCallbacks(autoRescanRunnable)
         removeOverlay()
         floatingButton?.let { runCatching { wm.removeView(it) } }
         floatingButton = null
@@ -188,17 +207,24 @@ class ReaderService : AccessibilityService() {
         setButtonVisible(true)
     }
 
-    private fun rescan() {
+    private fun autoRescan() {
+        if (overlay == null) return
+        val prevSel = selection
+        val prevRunText = prevSel?.let { snapshot?.runs?.getOrNull(it.run)?.text }
         val snap = ScreenScanner.scan(this)
-        if (snap.order.isEmpty()) {
-            toast(getString(R.string.toast_no_text))
-            exitReadingMode()
-            return
-        }
+        Log.i(TAG, "auto-rescan: ${snap.runs.size} runs, ${snap.order.size} tappable chars")
         snapshot = snap
+        // Re-select the same character if its text run still exists on screen;
+        // otherwise drop the highlight but keep the definition panel as-is.
+        if (prevSel != null && prevRunText != null) {
+            val runIdx = snap.runs.indexOfFirst { it.text == prevRunText }
+            if (runIdx >= 0 && prevSel.index < snap.runs[runIdx].text.length) {
+                select(CharRef(runIdx, prevSel.index))
+                return
+            }
+        }
         selection = null
         highlightView?.rects = emptyList()
-        showHint()
     }
 
     private fun removeOverlay() {
@@ -287,8 +313,6 @@ class ReaderService : AccessibilityService() {
         nav.addView(navButton("▶") { step(+1) },
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         nav.addView(navButton("⧉") { copySelection() },
-            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        nav.addView(navButton("⟳") { rescan() },
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         nav.addView(navButton("✕") { exitReadingMode() },
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))

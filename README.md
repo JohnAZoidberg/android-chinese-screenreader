@@ -37,7 +37,8 @@ accessibility APIs (no OCR, no screenshots) and is never stored or transmitted.
 2. Enable **DianDu screen reader** in *Settings → Accessibility*.
 3. A floating 讀 button appears; drag it wherever you like.
 4. Tap it → tap any Chinese character → read. ◀ ▶ step through characters,
-   ⟳ rescans after the screen changes, ✕ exits reading mode.
+   ⧉ copies the selected word, ✕ exits reading mode. If the screen changes
+   underneath, DianDu re-scans automatically (can be disabled in settings).
 
 ## Building
 
@@ -57,7 +58,8 @@ auto-provisions a compiler toolchain if needed.
   pixels — images, video subtitles, some games — would need an OCR fallback
   (e.g. ML Kit Chinese text recognition); planned as a future mode.
 - While reading mode is active the overlay intercepts touches, so you can't
-  scroll the app underneath (same as Pleco); exit, scroll, re-enter, or use ⟳.
+  scroll the app underneath (same as Pleco); exit, scroll, re-enter. Content
+  that changes by itself is picked up automatically by the auto-rescan.
 - Word segmentation is greedy longest-match against the dictionary, which is
   occasionally wrong at word boundaries.
 - No flashcards/history yet.
