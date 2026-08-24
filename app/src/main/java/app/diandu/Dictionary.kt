@@ -68,7 +68,9 @@ class Dictionary private constructor(private val db: SQLiteDatabase) {
     companion object {
         private const val SEG_MAX_LEN = 8
         private const val DB_NAME = "cedict.db"
-        private const val ASSET = "cedict.txt.gz"
+        // Gzipped CC-CEDICT. Named .dat because AAPT silently strips a .gz
+        // extension and stores the asset decompressed under the inner name.
+        private const val ASSET = "cedict.dat"
         private val LINE_RE = Regex("""^(\S+) (\S+) \[([^\]]*)\] /(.+)/\s*$""")
 
         @Volatile private var instance: Dictionary? = null

@@ -76,7 +76,7 @@ class ReaderService : AccessibilityService() {
         if (floatingButton != null) return
         val size = dp(52)
         val button = TextView(this).apply {
-            text = "读"
+            text = "讀"
             setTextColor(Color.WHITE)
             textSize = 22f
             typeface = Typeface.DEFAULT_BOLD
@@ -295,7 +295,7 @@ class ReaderService : AccessibilityService() {
     }
 
     private fun showHint() {
-        tvWord?.text = "点读"
+        tvWord?.text = "點讀"
         tvDefs?.text = getString(R.string.hint_tap)
     }
 

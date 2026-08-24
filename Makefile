@@ -89,7 +89,10 @@ crash:
 # suffices whenever phone and machine share a network - the ports are
 # discovered over mDNS, so they may change between sessions without mattering.
 connect:
-	@port=$$($(ADB) mdns services | awk '/_adb-tls-connect/ {print $$NF}' | head -1); \
+	@if $(ADB) devices | awk 'NR>1 && $$2=="device"' | grep -q .; then \
+	  echo "already connected:"; $(ADB) devices | sed 1d; exit 0; \
+	fi; \
+	port=$$($(ADB) mdns services | awk '/_adb-tls-connect/ {print $$NF}' | head -1); \
 	test -n "$$port" || { echo "no phone advertising wireless debugging found (same Wi-Fi? toggle Wireless debugging?)"; exit 1; }; \
 	$(ADB) connect $$port
 

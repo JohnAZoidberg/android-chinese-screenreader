@@ -1,9 +1,9 @@
-# DianDu 点读
+# DianDu 點讀
 
 An open-source Android **tap-to-define screen reader for Chinese**, inspired by
 [Pleco](https://www.pleco.com/)'s Screen Reader feature.
 
-A floating 读 button hovers over your other apps. Tap it to enter **reading
+A floating 讀 button hovers over your other apps. Tap it to enter **reading
 mode**: tap any Chinese character on screen and DianDu highlights the word it
 belongs to and shows its pronunciation (tone-colored) and English definitions.
 Arrow buttons step through the characters on screen one by one.
@@ -35,7 +35,7 @@ accessibility APIs (no OCR, no screenshots) and is never stored or transmitted.
 
 1. Build & install (below), open the app once so the dictionary builds (~a few seconds).
 2. Enable **DianDu screen reader** in *Settings → Accessibility*.
-3. A floating 读 button appears; drag it wherever you like.
+3. A floating 讀 button appears; drag it wherever you like.
 4. Tap it → tap any Chinese character → read. ◀ ▶ step through characters,
    ⟳ rescans after the screen changes, ✕ exits reading mode.
 
@@ -67,4 +67,4 @@ auto-provisions a compiler toolchain if needed.
 - App code: [MIT](LICENSE).
 - Dictionary data: [CC-CEDICT](https://cc-cedict.org/), © CC-CEDICT
   contributors, licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
-  (bundled unmodified at `app/src/main/assets/cedict.txt.gz`).
+  (bundled unmodified, gzipped, at `app/src/main/assets/cedict.dat`).
