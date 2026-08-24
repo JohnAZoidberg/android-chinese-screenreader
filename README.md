@@ -1,0 +1,70 @@
+# DianDu 点读
+
+An open-source Android **tap-to-define screen reader for Chinese**, inspired by
+[Pleco](https://www.pleco.com/)'s Screen Reader feature.
+
+A floating 读 button hovers over your other apps. Tap it to enter **reading
+mode**: tap any Chinese character on screen and DianDu highlights the word it
+belongs to and shows its pronunciation (tone-colored) and English definitions.
+Arrow buttons step through the characters on screen one by one.
+
+By default DianDu shows **traditional characters (繁體)** and **zhuyin
+(ㄅㄆㄇ 注音)** — Taiwan conventions. Both are switchable to simplified and/or
+pinyin in the app's settings screen.
+
+Everything runs **on-device**: screen text is read through Android's
+accessibility APIs (no OCR, no screenshots) and is never stored or transmitted.
+
+## How it works
+
+- A `ReaderService` (an [`AccessibilityService`](https://developer.android.com/reference/android/accessibilityservice/AccessibilityService))
+  draws the floating button and the reading-mode overlay using
+  `TYPE_ACCESSIBILITY_OVERLAY` windows — no "draw over other apps" permission needed.
+- On entering reading mode, it walks the accessibility node tree of the visible
+  windows and asks each text node for **per-character screen rectangles** via
+  [`EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY`](https://developer.android.com/reference/android/view/accessibility/AccessibilityNodeInfo#EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY)
+  (API 26+). This is how a tap maps to an exact character without OCR.
+- The tapped character is expanded to a word by longest-match segmentation
+  against **[CC-CEDICT](https://cc-cedict.org/)** (124k+ entries, bundled,
+  loaded into SQLite on first launch).
+- CC-CEDICT's numbered pinyin is converted on the fly to zhuyin (ㄊㄞˊ ㄨㄢ)
+  or diacritic pinyin (Tái wān), colored by tone
+  (1 red, 2 green, 3 blue, 4 purple, 5 gray).
+
+## Usage
+
+1. Build & install (below), open the app once so the dictionary builds (~a few seconds).
+2. Enable **DianDu screen reader** in *Settings → Accessibility*.
+3. A floating 读 button appears; drag it wherever you like.
+4. Tap it → tap any Chinese character → read. ◀ ▶ step through characters,
+   ⟳ rescans after the screen changes, ✕ exits reading mode.
+
+## Building
+
+```sh
+./gradlew :app:assembleDebug
+# → app/build/outputs/apk/debug/app-debug.apk
+adb install app/build/outputs/apk/debug/app-debug.apk
+```
+
+Requires the Android SDK (platform 35). Any JDK 17+ works; Gradle
+auto-provisions a compiler toolchain if needed.
+
+## Limitations / roadmap
+
+- Works wherever apps expose real text through the accessibility framework
+  (native views, Jetpack Compose, and modern WebViews do). Text drawn as
+  pixels — images, video subtitles, some games — would need an OCR fallback
+  (e.g. ML Kit Chinese text recognition); planned as a future mode.
+- While reading mode is active the overlay intercepts touches, so you can't
+  scroll the app underneath (same as Pleco); exit, scroll, re-enter, or use ⟳.
+- Word segmentation is greedy longest-match against the dictionary, which is
+  occasionally wrong at word boundaries.
+- No flashcards/history yet.
+
+## License
+
+- App code: [MIT](LICENSE).
+- Dictionary data: [CC-CEDICT](https://cc-cedict.org/), © CC-CEDICT
+  contributors, licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
+  (bundled unmodified at `app/src/main/assets/cedict.txt.gz`).

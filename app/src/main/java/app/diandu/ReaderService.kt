@@ -1,0 +1,447 @@
+package app.diandu
+
+import android.accessibilityservice.AccessibilityService
+import android.content.res.Configuration
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
+import android.text.style.StyleSpan
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import android.view.accessibility.AccessibilityEvent
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import java.util.concurrent.Executors
+
+class ReaderService : AccessibilityService() {
+
+    private val executor = Executors.newSingleThreadExecutor()
+    private lateinit var wm: WindowManager
+
+    private var floatingButton: View? = null
+    private var buttonParams: WindowManager.LayoutParams? = null
+
+    private var overlay: FrameLayout? = null
+    private var highlightView: HighlightView? = null
+    private var tvWord: TextView? = null
+    private var tvDefs: TextView? = null
+
+    private var snapshot: ScreenSnapshot? = null
+    private var selection: CharRef? = null
+    private var dict: Dictionary? = null
+
+    override fun onServiceConnected() {
+        wm = getSystemService(WINDOW_SERVICE) as WindowManager
+        executor.execute {
+            try { dict = Dictionary.get(this) } catch (_: Throwable) {}
+        }
+        showFloatingButton()
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
+    override fun onInterrupt() = Unit
+
+    override fun onDestroy() {
+        removeOverlay()
+        floatingButton?.let { runCatching { wm.removeView(it) } }
+        floatingButton = null
+        executor.shutdown()
+        super.onDestroy()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (overlay != null) {
+            // Screen geometry changed; stale rectangles would mislead.
+            exitReadingMode()
+        }
+    }
+
+    // ---------------------------------------------------------------- button
+
+    private fun showFloatingButton() {
+        if (floatingButton != null) return
+        val size = dp(52)
+        val button = TextView(this).apply {
+            text = "读"
+            setTextColor(Color.WHITE)
+            textSize = 22f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(0xE6C62828.toInt())
+                setStroke(dp(2), 0x66FFFFFF)
+            }
+        }
+        val params = WindowManager.LayoutParams(
+            size, size,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = dp(8)
+            y = resources.displayMetrics.heightPixels / 3
+        }
+
+        val slop = dp(8)
+        var downX = 0f; var downY = 0f
+        var startX = 0; var startY = 0
+        var moved = false
+        button.setOnTouchListener { v, ev ->
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = ev.rawX; downY = ev.rawY
+                    startX = params.x; startY = params.y
+                    moved = false
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = ev.rawX - downX; val dy = ev.rawY - downY
+                    if (moved || Math.abs(dx) > slop || Math.abs(dy) > slop) {
+                        moved = true
+                        params.x = startX + dx.toInt()
+                        params.y = startY + dy.toInt()
+                        runCatching { wm.updateViewLayout(v, params) }
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (!moved) enterReadingMode()
+                    true
+                }
+                else -> false
+            }
+        }
+
+        runCatching { wm.addView(button, params) }.onSuccess {
+            floatingButton = button
+            buttonParams = params
+        }
+    }
+
+    private fun setButtonVisible(visible: Boolean) {
+        floatingButton?.visibility = if (visible) View.VISIBLE else View.GONE
+    }
+
+    // ---------------------------------------------------------- reading mode
+
+    private fun enterReadingMode() {
+        val d = dict
+        if (d == null) {
+            val pct = Dictionary.buildProgress
+            toast(if (pct >= 0) getString(R.string.status_dict_building, pct) else "Dictionary not ready yet")
+            return
+        }
+        setButtonVisible(false)
+        val snap = ScreenScanner.scan(this)
+        if (snap.order.isEmpty()) {
+            toast(getString(R.string.toast_no_text))
+            setButtonVisible(true)
+            return
+        }
+        snapshot = snap
+        selection = null
+        if (overlay == null) buildOverlay()
+        showHint()
+    }
+
+    private fun exitReadingMode() {
+        removeOverlay()
+        snapshot = null
+        selection = null
+        setButtonVisible(true)
+    }
+
+    private fun rescan() {
+        val snap = ScreenScanner.scan(this)
+        if (snap.order.isEmpty()) {
+            toast(getString(R.string.toast_no_text))
+            exitReadingMode()
+            return
+        }
+        snapshot = snap
+        selection = null
+        highlightView?.rects = emptyList()
+        showHint()
+    }
+
+    private fun removeOverlay() {
+        overlay?.let { runCatching { wm.removeView(it) } }
+        overlay = null
+        highlightView = null
+        tvWord = null
+        tvDefs = null
+    }
+
+    // ------------------------------------------------------------ overlay UI
+
+    private fun buildOverlay() {
+        val root = object : FrameLayout(this) {
+            var downX = 0f; var downY = 0f
+            override fun onTouchEvent(ev: MotionEvent): Boolean {
+                when (ev.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> { downX = ev.rawX; downY = ev.rawY }
+                    MotionEvent.ACTION_UP -> {
+                        if (Math.abs(ev.rawX - downX) < dp(10) && Math.abs(ev.rawY - downY) < dp(10)) {
+                            onScreenTapped(ev.rawX, ev.rawY)
+                        }
+                    }
+                }
+                return true
+            }
+        }
+
+        val highlight = HighlightView(this)
+        root.addView(highlight, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+
+        // ---- bottom definition panel
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                cornerRadius = dp(18).toFloat()
+                setColor(0xF5222222.toInt())
+                setStroke(dp(1), 0x33FFFFFF)
+            }
+            setPadding(dp(18), dp(14), dp(18), dp(10))
+            elevation = dp(8).toFloat()
+        }
+
+        val word = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            textSize = 30f
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        panel.addView(word)
+
+        val defs = TextView(this).apply {
+            setTextColor(0xFFDDDDDD.toInt())
+            textSize = 15f
+            setLineSpacing(dp(3).toFloat(), 1f)
+        }
+        val scroll = object : ScrollView(this) {
+            override fun onMeasure(w: Int, h: Int) {
+                val cap = MeasureSpec.makeMeasureSpec(
+                    resources.displayMetrics.heightPixels / 3, MeasureSpec.AT_MOST)
+                super.onMeasure(w, cap)
+            }
+        }.apply {
+            isVerticalScrollBarEnabled = true
+            addView(defs)
+        }
+        panel.addView(scroll, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(6) })
+
+        // ---- navigation row
+        val nav = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        fun navButton(label: String, onClick: () -> Unit) = TextView(this).apply {
+            text = label
+            setTextColor(Color.WHITE)
+            textSize = 20f
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            setOnClickListener { onClick() }
+        }
+        nav.addView(navButton("◀") { step(-1) },
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        nav.addView(navButton("▶") { step(+1) },
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        nav.addView(navButton("⟳") { rescan() },
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        nav.addView(navButton("✕") { exitReadingMode() },
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        panel.addView(nav, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(4) })
+
+        root.addView(panel, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM
+        ).apply { leftMargin = dp(10); rightMargin = dp(10); bottomMargin = dp(14) })
+
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        )
+        runCatching { wm.addView(root, params) }.onSuccess {
+            overlay = root
+            highlightView = highlight
+            tvWord = word
+            tvDefs = defs
+        }
+    }
+
+    private fun showHint() {
+        tvWord?.text = "点读"
+        tvDefs?.text = getString(R.string.hint_tap)
+    }
+
+    // ------------------------------------------------------------- selection
+
+    private fun onScreenTapped(x: Float, y: Float) {
+        val snap = snapshot ?: return
+        val ref = snap.hitTest(x, y, dp(16).toFloat()) ?: return
+        select(ref)
+    }
+
+    private fun step(delta: Int) {
+        val snap = snapshot ?: return
+        if (snap.order.isEmpty()) return
+        val cur = selection
+        val idx = if (cur == null) {
+            if (delta > 0) 0 else snap.order.size - 1
+        } else {
+            val i = snap.order.indexOf(cur)
+            ((if (i < 0) 0 else i) + delta).mod(snap.order.size)
+        }
+        select(snap.order[idx])
+    }
+
+    private fun select(ref: CharRef) {
+        val snap = snapshot ?: return
+        val d = dict ?: return
+        selection = ref
+        val run = snap.runs[ref.run]
+        val match = d.matchAt(run.text, ref.index) ?: return
+
+        highlightView?.rects =
+            (match.start until match.start + match.length).mapNotNull { run.rects.getOrNull(it) }
+
+        renderMatch(match)
+    }
+
+    private fun renderMatch(match: WordMatch) {
+        val word = tvWord ?: return
+        val defs = tvDefs ?: return
+
+        val entries = match.entries
+        if (entries.isEmpty()) {
+            word.text = match.word
+            defs.text = getString(R.string.no_entry)
+            return
+        }
+
+        val trad = Prefs.traditional(this)
+        fun formOf(e: DictEntry) = if (trad) e.trad else e.simp
+
+        // Headword in the preferred script, characters colored by the tones
+        // of the first entry.
+        val primary = formOf(entries[0])
+        val firstSyllables = Prefs.renderPhonetic(this, entries[0].pinyin)
+        val head = SpannableStringBuilder(primary)
+        if (firstSyllables.size == primary.length) {
+            for (i in firstSyllables.indices) {
+                head.setSpan(ForegroundColorSpan(toneColor(firstSyllables[i].tone)),
+                    i, i + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+        }
+        // Show the other script when it differs (traditional vs simplified).
+        val alt = entries[0].let { if (trad) it.simp else it.trad }
+        if (alt != primary) {
+            val start = head.length
+            head.append("  〔$alt〕")
+            head.setSpan(ForegroundColorSpan(0xFF888888.toInt()), start, head.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            head.setSpan(RelativeSizeSpan(0.55f), start, head.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        word.text = head
+
+        val sb = SpannableStringBuilder()
+        for ((n, e) in entries.withIndex()) {
+            if (n > 0) sb.append("\n\n")
+            // Entries whose headword differs from the big one (e.g. several
+            // traditional forms of the same simplified word) show their form.
+            val form = formOf(e)
+            if (form != primary) {
+                val s = sb.length
+                sb.append(form).append("  ")
+                sb.setSpan(ForegroundColorSpan(Color.WHITE), s, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                sb.setSpan(StyleSpan(Typeface.BOLD), s, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                sb.setSpan(RelativeSizeSpan(1.15f), s, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            val pStart = sb.length
+            for ((i, syl) in Prefs.renderPhonetic(this, e.pinyin).withIndex()) {
+                if (i > 0) sb.append(" ")
+                val s = sb.length
+                sb.append(syl.text)
+                sb.setSpan(ForegroundColorSpan(toneColor(syl.tone)), s, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            sb.setSpan(StyleSpan(Typeface.BOLD), pStart, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            sb.setSpan(RelativeSizeSpan(1.15f), pStart, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            for ((i, def) in e.defs.withIndex()) {
+                sb.append("\n")
+                val s = sb.length
+                sb.append("${i + 1}. ")
+                sb.setSpan(ForegroundColorSpan(0xFF777777.toInt()), s, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                sb.append(def)
+            }
+        }
+        defs.text = sb
+        (defs.parent as? ScrollView)?.scrollTo(0, 0)
+    }
+
+    private fun toneColor(tone: Int): Int = when (tone) {
+        1 -> 0xFFEF5350.toInt() // red
+        2 -> 0xFF66BB6A.toInt() // green
+        3 -> 0xFF42A5F5.toInt() // blue
+        4 -> 0xFFBA68C8.toInt() // purple
+        5 -> 0xFFB0BEC5.toInt() // neutral gray
+        else -> Color.WHITE
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+
+    /** Draws the highlight boxes for the currently selected word. */
+    private class HighlightView(service: ReaderService) : View(service) {
+        var rects: List<RectF> = emptyList()
+            set(value) { field = value; invalidate() }
+
+        private val fill = Paint().apply { color = 0x40FFC107; style = Paint.Style.FILL }
+        private val stroke = Paint().apply {
+            color = 0xFFFFC107.toInt(); style = Paint.Style.STROKE
+            strokeWidth = 2 * resources.displayMetrics.density; isAntiAlias = true
+        }
+        private val loc = IntArray(2)
+
+        override fun onDraw(canvas: Canvas) {
+            if (rects.isEmpty()) return
+            getLocationOnScreen(loc)
+            canvas.save()
+            canvas.translate(-loc[0].toFloat(), -loc[1].toFloat())
+            val r = 3 * resources.displayMetrics.density
+            val pad = 1.5f * resources.displayMetrics.density
+            for (rect in rects) {
+                val rr = RectF(rect.left - pad, rect.top - pad, rect.right + pad, rect.bottom + pad)
+                canvas.drawRoundRect(rr, r, r, fill)
+                canvas.drawRoundRect(rr, r, r, stroke)
+            }
+            canvas.restore()
+        }
+    }
+}

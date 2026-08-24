@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">DianDu 点读</string>
+    <string name="service_label">DianDu screen reader</string>
+    <string name="service_description">DianDu reads the text of the current screen so that, in reading mode, you can tap any Chinese character to see its pronunciation and English definition. Screen text is processed on-device only and never stored or transmitted.</string>
+
+    <string name="status_dict_building">Building dictionary… %1$d%%</string>
+    <string name="status_dict_ready">Dictionary ready (%1$s entries)</string>
+    <string name="status_service_on">Screen reader service is ON — look for the floating 读 button</string>
+    <string name="status_service_off">Screen reader service is OFF</string>
+    <string name="btn_open_accessibility">Enable in Accessibility Settings</string>
+
+    <string name="pref_phonetic">Pronunciation</string>
+    <string name="pref_zhuyin">ㄅㄆㄇ 注音</string>
+    <string name="pref_pinyin">Pinyin</string>
+    <string name="pref_script">Characters</string>
+    <string name="pref_trad">繁體</string>
+    <string name="pref_simp">简体</string>
+
+    <string name="howto">How to use:\n\n1. Enable the DianDu service in Accessibility Settings.\n2. A floating 读 button appears over your apps. Drag it anywhere.\n3. Tap the button to enter reading mode.\n4. Tap any Chinese character on screen to see pinyin and English.\n5. Use ◀ ▶ to step through characters, ⟳ to rescan after the screen changes, ✕ to leave reading mode.</string>
+
+    <string name="attribution">Dictionary data: CC-CEDICT (cc-cedict.org), licensed CC BY-SA 4.0.\nDianDu is open source and processes everything on-device.</string>
+
+    <string name="toast_no_text">No readable Chinese text found on this screen</string>
+    <string name="hint_tap">Tap any Chinese character</string>
+    <string name="no_entry">No dictionary entry</string>
+</resources>
