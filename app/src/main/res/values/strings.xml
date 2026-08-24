@@ -17,11 +17,12 @@
     <string name="pref_trad">繁體</string>
     <string name="pref_simp">简体</string>
 
-    <string name="howto">How to use:\n\n1. Enable the DianDu service in Accessibility Settings.\n2. A floating 讀 button appears over your apps. Drag it anywhere.\n3. Tap the button to enter reading mode.\n4. Tap any Chinese character on screen to see pinyin and English.\n5. Use ◀ ▶ to step through characters, ⟳ to rescan after the screen changes, ✕ to leave reading mode.</string>
+    <string name="howto">How to use:\n\n1. Enable the DianDu service in Accessibility Settings.\n2. A floating 讀 button appears over your apps. Drag it anywhere.\n3. Tap the button to enter reading mode.\n4. Tap any Chinese character on screen to see pinyin and English.\n5. Use ◀ ▶ to step through characters, ⧉ to copy the selected word, ⟳ to rescan after the screen changes, ✕ to leave reading mode.</string>
 
     <string name="attribution">Dictionary data: CC-CEDICT (cc-cedict.org), licensed CC BY-SA 4.0.\nDianDu is open source and processes everything on-device.</string>
 
     <string name="toast_no_text">No readable Chinese text found on this screen</string>
     <string name="hint_tap">Tap any Chinese character</string>
+    <string name="toast_copied">Copied %1$s</string>
     <string name="no_entry">No dictionary entry</string>
 </resources>

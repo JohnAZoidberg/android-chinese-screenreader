@@ -1,7 +1,10 @@
 package app.diandu
 
 import android.accessibilityservice.AccessibilityService
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.res.Configuration
+import android.os.Build
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -44,6 +47,7 @@ class ReaderService : AccessibilityService() {
 
     private var snapshot: ScreenSnapshot? = null
     private var selection: CharRef? = null
+    private var currentMatch: WordMatch? = null
     private var dict: Dictionary? = null
 
     override fun onServiceConnected() {
@@ -282,6 +286,8 @@ class ReaderService : AccessibilityService() {
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         nav.addView(navButton("▶") { step(+1) },
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        nav.addView(navButton("⧉") { copySelection() },
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         nav.addView(navButton("⟳") { rescan() },
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         nav.addView(navButton("✕") { exitReadingMode() },
@@ -312,8 +318,20 @@ class ReaderService : AccessibilityService() {
     }
 
     private fun showHint() {
+        currentMatch = null
         tvWord?.text = "點讀"
         tvDefs?.text = getString(R.string.hint_tap)
+    }
+
+    private fun copySelection() {
+        val word = currentMatch?.word ?: run {
+            toast(getString(R.string.hint_tap))
+            return
+        }
+        val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("DianDu", word))
+        // Android 13+ shows its own clipboard confirmation overlay.
+        if (Build.VERSION.SDK_INT < 33) toast(getString(R.string.toast_copied, word))
     }
 
     // ------------------------------------------------------------- selection
@@ -343,6 +361,7 @@ class ReaderService : AccessibilityService() {
         selection = ref
         val run = snap.runs[ref.run]
         val match = d.matchAt(run.text, ref.index) ?: return
+        currentMatch = match
 
         highlightView?.rects = mergeLineRects(
             (match.start until match.start + match.length).mapNotNull { run.rects.getOrNull(it) })
