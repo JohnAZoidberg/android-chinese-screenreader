@@ -344,8 +344,8 @@ class ReaderService : AccessibilityService() {
         val run = snap.runs[ref.run]
         val match = d.matchAt(run.text, ref.index) ?: return
 
-        highlightView?.rects =
-            (match.start until match.start + match.length).mapNotNull { run.rects.getOrNull(it) }
+        highlightView?.rects = mergeLineRects(
+            (match.start until match.start + match.length).mapNotNull { run.rects.getOrNull(it) })
 
         renderMatch(match)
     }
@@ -417,6 +417,24 @@ class ReaderService : AccessibilityService() {
         }
         defs.text = sb
         (defs.parent as? ScrollView)?.scrollTo(0, 0)
+    }
+
+    /** One box around the whole word rather than per character: union
+     *  consecutive character rects that sit on the same text line, starting
+     *  a new box only at a line wrap. */
+    private fun mergeLineRects(rects: List<RectF>): List<RectF> {
+        val out = ArrayList<RectF>()
+        for (r in rects) {
+            val last = out.lastOrNull()
+            val overlap = if (last == null) 0f else
+                minOf(last.bottom, r.bottom) - maxOf(last.top, r.top)
+            if (last != null && overlap > 0.5f * minOf(last.height(), r.height())) {
+                last.union(r)
+            } else {
+                out.add(RectF(r))
+            }
+        }
+        return out
     }
 
     private fun toneColor(tone: Int): Int = when (tone) {
