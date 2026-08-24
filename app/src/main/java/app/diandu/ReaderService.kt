@@ -3,6 +3,7 @@ package app.diandu
 import android.accessibilityservice.AccessibilityService
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
@@ -11,6 +12,7 @@ import android.graphics.PixelFormat
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.os.Handler
 import android.os.Looper
 import android.text.SpannableStringBuilder
@@ -352,7 +354,20 @@ class ReaderService : AccessibilityService() {
             setTextColor(Color.WHITE)
             textSize = 20f
             gravity = Gravity.CENTER
-            setPadding(dp(12), dp(8), dp(12), dp(8))
+            // Padding is invisible (transparent background) but extends the tap target;
+            // 48dp minimum height matches the platform accessibility guideline.
+            setPadding(dp(12), dp(14), dp(12), dp(14))
+            minHeight = dp(48)
+            // Bounded ripple confined to a rounded rect, so a press flashes visibly.
+            background = RippleDrawable(
+                ColorStateList.valueOf(Color.argb(0x50, 0xFF, 0xFF, 0xFF)),
+                null,
+                GradientDrawable().apply {
+                    setColor(Color.WHITE)
+                    cornerRadius = dp(8).toFloat()
+                }
+            )
+            isClickable = true
             setOnClickListener { onClick() }
         }
         nav.addView(navButton("◀") { step(-1) },
