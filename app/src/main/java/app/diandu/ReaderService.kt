@@ -319,6 +319,8 @@ class ReaderService : AccessibilityService() {
             setTextColor(Color.WHITE)
             textSize = 30f
             typeface = Typeface.DEFAULT_BOLD
+            // The headword doubles as the copy button.
+            setOnClickListener { copySelection() }
         }
         panel.addView(word)
 
@@ -361,8 +363,6 @@ class ReaderService : AccessibilityService() {
         nav.addView(navButton("⊖") { adjustSelection(-1) },
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         nav.addView(navButton("⊕") { adjustSelection(+1) },
-            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        nav.addView(navButton("⧉") { copySelection() },
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         nav.addView(navButton("✕") { exitReadingMode() },
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))

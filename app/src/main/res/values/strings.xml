@@ -18,7 +18,7 @@
     <string name="pref_simp">简体</string>
     <string name="pref_autorescan">Auto-rescan when the screen changes</string>
 
-    <string name="howto">How to use:\n\n1. Enable the DianDu service in Accessibility Settings.\n2. A floating 讀 button appears over your apps. Drag it anywhere.\n3. Tap the button to enter reading mode.\n4. Tap any Chinese character on screen to see pinyin and English.\n5. Use ◀ ▶ to step through characters, ⊖ ⊕ to shrink/grow the selection, ⧉ to copy the selected word, ✕ to leave reading mode.\n\nIf the screen changes underneath (new messages, animations), DianDu re-scans automatically — this can be turned off below.</string>
+    <string name="howto">How to use:\n\n1. Enable the DianDu service in Accessibility Settings.\n2. A floating 讀 button appears over your apps. Drag it anywhere.\n3. Tap the button to enter reading mode.\n4. Tap any Chinese character on screen to see pinyin and English.\n5. Use ◀ ▶ to step through characters, ⊖ ⊕ to shrink/grow the selection, ✕ to leave reading mode. Tap the large word in the panel to copy it.\n\nIf the screen changes underneath (new messages, animations), DianDu re-scans automatically — this can be turned off below.</string>
 
     <string name="attribution">Dictionary data: CC-CEDICT (cc-cedict.org), licensed CC BY-SA 4.0.\nDianDu is open source and processes everything on-device.</string>
 
