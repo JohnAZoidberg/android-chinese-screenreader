@@ -29,7 +29,6 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import android.widget.Toast
 import java.util.concurrent.Executors
 
 class ReaderService : AccessibilityService() {
@@ -38,6 +37,7 @@ class ReaderService : AccessibilityService() {
         const val TAG = "DianDu"
         private const val AUTO_RESCAN_DEBOUNCE_MS = 500L
         private const val APP_SWITCH_CHECK_DELAY_MS = 250L
+        private const val MESSAGE_DURATION_MS = 2000L
     }
 
     private val executor = Executors.newSingleThreadExecutor()
@@ -50,6 +50,9 @@ class ReaderService : AccessibilityService() {
     private var highlightView: HighlightView? = null
     private var tvWord: TextView? = null
     private var tvDefs: TextView? = null
+
+    private var messageView: View? = null
+    private val hideMessageRunnable = Runnable { hideMessage() }
 
     private var snapshot: ScreenSnapshot? = null
     private var scannedPackage: String? = null
@@ -104,6 +107,8 @@ class ReaderService : AccessibilityService() {
 
     override fun onDestroy() {
         handler.removeCallbacks(autoRescanRunnable)
+        handler.removeCallbacks(appSwitchCheck)
+        hideMessage()
         removeOverlay()
         floatingButton?.let { runCatching { wm.removeView(it) } }
         floatingButton = null
@@ -512,7 +517,43 @@ class ReaderService : AccessibilityService() {
 
     // ---------------------------------------------------------------- helpers
 
-    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+    /** Toast-like transient bubble drawn as our own overlay window: system
+     *  toasts from background services are unreliably suppressed on newer
+     *  Android versions, and we have overlay powers anyway. */
+    private fun toast(msg: String) {
+        hideMessage()
+        val tv = TextView(this).apply {
+            text = msg
+            setTextColor(Color.WHITE)
+            textSize = 15f
+            setPadding(dp(20), dp(12), dp(20), dp(12))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(24).toFloat()
+                setColor(0xF2333333.toInt())
+                setStroke(dp(1), 0x33FFFFFF)
+            }
+            elevation = dp(6).toFloat()
+        }
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            y = dp(140)
+        }
+        runCatching { wm.addView(tv, params) }.onSuccess { messageView = tv }
+        handler.removeCallbacks(hideMessageRunnable)
+        handler.postDelayed(hideMessageRunnable, MESSAGE_DURATION_MS)
+    }
+
+    private fun hideMessage() {
+        messageView?.let { runCatching { wm.removeView(it) } }
+        messageView = null
+    }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
