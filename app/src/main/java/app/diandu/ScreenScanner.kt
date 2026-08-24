@@ -3,6 +3,7 @@ package app.diandu
 import android.accessibilityservice.AccessibilityService
 import android.graphics.RectF
 import android.os.Bundle
+import android.util.Log
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 
@@ -52,14 +53,18 @@ object ScreenScanner {
         val windows = try { service.windows } catch (_: Exception) { emptyList<AccessibilityWindowInfo>() }
         // service.windows is ordered top-most first; keep that order so hit-tests
         // prefer content that is drawn on top.
+        Log.i(TAG, "scanning ${windows.size} windows")
         for (w in windows) {
             if (w.type == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY) continue
             if (w.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD) continue
-            val root = w.root ?: continue
-            if (root.packageName == service.packageName) continue
+            val root = w.root
+            Log.i(TAG, "window type=${w.type} pkg=${root?.packageName} root=${root != null}")
+            if (root == null) continue
             collect(root, runs, 0)
         }
         if (runs.isEmpty()) {
+            Log.i(TAG, "no runs from windows, falling back to rootInActiveWindow " +
+                "(pkg=${service.rootInActiveWindow?.packageName})")
             service.rootInActiveWindow?.let { collect(it, runs, 0) }
         }
         return ScreenSnapshot(runs)
@@ -70,9 +75,10 @@ object ScreenScanner {
         if (!node.isVisibleToUser) return
         val text = node.text
         if (!text.isNullOrEmpty() && Dictionary.hasChinese(text)) {
-            fetchCharRects(node, text.length)?.let { rects ->
-                out.add(TextRun(text.toString(), rects))
-            }
+            val rects = fetchCharRects(node, text.length)
+            Log.i(TAG, "chinese node '${text.take(12)}' class=${node.className} " +
+                "extraDataKeys=${node.availableExtraData} rects=${rects?.count { it != null } ?: "none"}")
+            rects?.let { out.add(TextRun(text.toString(), it)) }
         }
         for (i in 0 until node.childCount) {
             val child = try { node.getChild(i) } catch (_: Exception) { null } ?: continue
@@ -106,4 +112,5 @@ object ScreenScanner {
     }
 
     private const val CHUNK = 400
+    private const val TAG = ReaderService.TAG
 }

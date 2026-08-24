@@ -14,6 +14,7 @@ import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.text.style.RelativeSizeSpan
 import android.text.style.StyleSpan
+import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -27,6 +28,8 @@ import android.widget.Toast
 import java.util.concurrent.Executors
 
 class ReaderService : AccessibilityService() {
+
+    companion object { const val TAG = "DianDu" }
 
     private val executor = Executors.newSingleThreadExecutor()
     private lateinit var wm: WindowManager
@@ -44,9 +47,15 @@ class ReaderService : AccessibilityService() {
     private var dict: Dictionary? = null
 
     override fun onServiceConnected() {
+        Log.i(TAG, "service connected")
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         executor.execute {
-            try { dict = Dictionary.get(this) } catch (_: Throwable) {}
+            try {
+                dict = Dictionary.get(this)
+                Log.i(TAG, "dictionary ready: ${dict?.entryCount} entries")
+            } catch (t: Throwable) {
+                Log.e(TAG, "dictionary load failed", t)
+            }
         }
         showFloatingButton()
     }
@@ -113,6 +122,7 @@ class ReaderService : AccessibilityService() {
                 MotionEvent.ACTION_MOVE -> {
                     val dx = ev.rawX - downX; val dy = ev.rawY - downY
                     if (moved || Math.abs(dx) > slop || Math.abs(dy) > slop) {
+                        if (!moved) Log.i(TAG, "drag started, dx=$dx dy=$dy")
                         moved = true
                         params.x = startX + dx.toInt()
                         params.y = startY + dy.toInt()
@@ -121,7 +131,12 @@ class ReaderService : AccessibilityService() {
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (!moved) enterReadingMode()
+                    // Judge the click by DOWN→UP distance rather than a flag
+                    // accumulated over MOVE events: some devices deliver
+                    // spurious MOVEs that would otherwise swallow the tap.
+                    val dist = Math.max(Math.abs(ev.rawX - downX), Math.abs(ev.rawY - downY))
+                    Log.i(TAG, "button up, moved=$moved dist=$dist")
+                    if (dist <= slop) enterReadingMode()
                     true
                 }
                 else -> false
@@ -141,6 +156,7 @@ class ReaderService : AccessibilityService() {
     // ---------------------------------------------------------- reading mode
 
     private fun enterReadingMode() {
+        Log.i(TAG, "enterReadingMode, dict loaded=${dict != null}")
         val d = dict
         if (d == null) {
             val pct = Dictionary.buildProgress
@@ -149,6 +165,7 @@ class ReaderService : AccessibilityService() {
         }
         setButtonVisible(false)
         val snap = ScreenScanner.scan(this)
+        Log.i(TAG, "scan: ${snap.runs.size} runs, ${snap.order.size} tappable chars")
         if (snap.order.isEmpty()) {
             toast(getString(R.string.toast_no_text))
             setButtonVisible(true)
