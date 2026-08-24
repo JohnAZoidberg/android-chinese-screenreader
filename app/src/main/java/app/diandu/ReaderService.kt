@@ -53,6 +53,8 @@ class ReaderService : AccessibilityService() {
 
     private var overlay: FrameLayout? = null
     private var highlightView: HighlightView? = null
+    private var panelView: LinearLayout? = null
+    private var panelAtTop = false
     private var tvWord: TextView? = null
     private var tvDefs: TextView? = null
 
@@ -215,7 +217,9 @@ class ReaderService : AccessibilityService() {
                     // spurious MOVEs that would otherwise swallow the tap.
                     val dist = Math.max(Math.abs(ev.rawX - downX), Math.abs(ev.rawY - downY))
                     Log.i(TAG, "button up, moved=$moved dist=$dist")
-                    if (dist <= slop) enterReadingMode()
+                    if (dist <= slop) {
+                        if (overlay == null) enterReadingMode() else exitReadingMode()
+                    }
                     true
                 }
                 else -> false
@@ -232,24 +236,41 @@ class ReaderService : AccessibilityService() {
         floatingButton?.visibility = if (visible) View.VISIBLE else View.GONE
     }
 
+    /** In reading mode the bubble becomes a draggable ✕ that exits. */
+    private fun setButtonReading(reading: Boolean) {
+        (floatingButton as? TextView)?.text = if (reading) "✕" else "讀"
+    }
+
+    /** Windows of the same type stack by add order; re-add the button so it
+     *  stays tappable above the fullscreen reading overlay. */
+    private fun raiseButton() {
+        val b = floatingButton ?: return
+        val p = buttonParams ?: return
+        runCatching { wm.removeView(b); wm.addView(b, p) }
+    }
+
     // ---------------------------------------------------------- reading mode
 
     private fun enterReadingMode() {
         if (currentDict() == null) return
-        Log.i(TAG, "enterReadingMode, dict ready")
-        setButtonVisible(false)
         val snap = ScreenScanner.scan(this)
         Log.i(TAG, "scan: ${snap.runs.size} runs, ${snap.order.size} tappable chars")
         if (snap.order.isEmpty()) {
             toast(getString(R.string.toast_no_text))
-            setButtonVisible(true)
             return
         }
         snapshot = snap
         scannedPackage = rootInActiveWindow?.packageName?.toString()
         selection = null
+        currentMatch = null
         if (overlay == null) buildOverlay()
-        showHint()
+        // No panel until a word is selected — nothing occludes the text. The
+        // bubble morphs into a draggable ✕ raised above the overlay.
+        panelView?.visibility = View.GONE
+        highlightView?.rects = emptyList()
+        setButtonReading(true)
+        raiseButton()
+        toast(getString(R.string.hint_tap))
     }
 
     private fun exitReadingMode() {
@@ -259,6 +280,7 @@ class ReaderService : AccessibilityService() {
         snapshot = null
         scannedPackage = null
         selection = null
+        setButtonReading(false)
         setButtonVisible(true)
     }
 
@@ -299,6 +321,8 @@ class ReaderService : AccessibilityService() {
         overlay?.let { runCatching { wm.removeView(it) } }
         overlay = null
         highlightView = null
+        panelView = null
+        panelAtTop = false
         tvWord = null
         tvDefs = null
     }
@@ -405,6 +429,7 @@ class ReaderService : AccessibilityService() {
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(4) })
 
+        panel.visibility = View.GONE
         root.addView(panel, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT,
             Gravity.BOTTOM
@@ -421,15 +446,11 @@ class ReaderService : AccessibilityService() {
         runCatching { wm.addView(root, params) }.onSuccess {
             overlay = root
             highlightView = highlight
+            panelView = panel
+            panelAtTop = false
             tvWord = word
             tvDefs = defs
         }
-    }
-
-    private fun showHint() {
-        currentMatch = null
-        tvWord?.text = "點讀"
-        tvDefs?.text = getString(R.string.hint_tap)
     }
 
     private fun copySelection() {
@@ -508,10 +529,51 @@ class ReaderService : AccessibilityService() {
     private fun applyMatch(run: TextRun, match: WordMatch) {
         currentMatch = match
 
-        highlightView?.rects = mergeLineRects(
+        val rects = mergeLineRects(
             (match.start until match.start + match.length).mapNotNull { run.rects.getOrNull(it) })
+        highlightView?.rects = rects
 
         renderMatch(match)
+
+        // With a selection on screen the panel takes over from the ✕ bubble.
+        setButtonVisible(false)
+        panelView?.let { panel ->
+            panel.visibility = View.VISIBLE
+            // Dock after layout so the measured height reflects this content.
+            panel.post { dockPanelAwayFrom(rects) }
+        }
+    }
+
+    /** Docks the panel at the bottom unless it would cover the selection,
+     *  in which case it moves to the top (staying at the bottom if the
+     *  selection would collide with both positions). */
+    private fun dockPanelAwayFrom(rects: List<RectF>) {
+        val panel = panelView ?: return
+        val root = overlay ?: return
+        if (rects.isEmpty() || panel.height == 0) return
+        val sel = RectF(rects[0])
+        for (r in rects) sel.union(r)
+        val pad = dp(20).toFloat()
+        sel.inset(-pad, -pad)
+
+        val loc = IntArray(2)
+        root.getLocationOnScreen(loc)
+        val rootTop = loc[1].toFloat()
+        val rootBottom = rootTop + root.height
+        @Suppress("DEPRECATION")
+        val topInset = root.rootWindowInsets?.systemWindowInsetTop ?: 0
+        val h = panel.height.toFloat()
+
+        val overlapsBottom = sel.bottom > rootBottom - dp(14) - h
+        val overlapsTop = sel.top < rootTop + topInset + dp(10) + h
+        val wantTop = overlapsBottom && !overlapsTop
+        if (wantTop == panelAtTop) return
+        panelAtTop = wantTop
+        val lp = panel.layoutParams as FrameLayout.LayoutParams
+        lp.gravity = if (wantTop) Gravity.TOP else Gravity.BOTTOM
+        lp.topMargin = if (wantTop) topInset + dp(10) else 0
+        lp.bottomMargin = if (wantTop) 0 else dp(14)
+        panel.layoutParams = lp
     }
 
     private fun renderMatch(match: WordMatch) {

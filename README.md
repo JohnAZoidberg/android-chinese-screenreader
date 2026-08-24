@@ -40,9 +40,11 @@ accessibility APIs (no OCR, no screenshots) and is never stored or transmitted.
 1. Build & install (below), open the app once so the dictionary builds (~a few seconds).
 2. Enable **DianDu screen reader** in *Settings → Accessibility*.
 3. A floating 讀 button appears; drag it wherever you like.
-4. Tap it → tap any Chinese character → read. ◀ ▶ step through characters,
-   ⊖ ⊕ shrink/grow the selection one character at a time, ✕ exits reading
-   mode. Tapping the large word in the panel copies it to the clipboard. If the screen changes
+4. Tap it → it becomes a draggable ✕ and every Chinese character on screen
+   is tappable → read. ◀ ▶ step word by word, ⊖ ⊕ shrink/grow the selection
+   one character at a time, ✕ exits reading mode. Tapping the large word in
+   the panel copies it to the clipboard. The panel docks at the bottom and
+   automatically moves to the top when it would cover the selected word. If the screen changes
    underneath, DianDu re-scans automatically (can be disabled in settings).
 
 ## Building
