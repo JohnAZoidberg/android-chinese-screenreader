@@ -457,13 +457,25 @@ class ReaderService : AccessibilityService() {
         val snap = snapshot ?: return
         if (snap.order.isEmpty()) return
         val cur = selection
-        val idx = if (cur == null) {
-            if (delta > 0) 0 else snap.order.size - 1
-        } else {
-            val i = snap.order.indexOf(cur)
-            ((if (i < 0) 0 else i) + delta).mod(snap.order.size)
+        if (cur == null) {
+            select(snap.order[if (delta > 0) 0 else snap.order.size - 1])
+            return
         }
-        select(snap.order[idx])
+        val match = currentMatch
+        var i = snap.order.indexOf(cur).coerceAtLeast(0)
+        // Skip every character still belonging to the selected word: stepping
+        // onto them would re-select the same word (matchAt picks the word
+        // containing the character), so one press must clear the whole word.
+        repeat(snap.order.size) {
+            i = (i + delta).mod(snap.order.size)
+            val ref = snap.order[i]
+            val inCurrentWord = match != null && ref.run == cur.run &&
+                ref.index >= match.start && ref.index < match.start + match.length
+            if (!inCurrentWord) {
+                select(ref)
+                return
+            }
+        }
     }
 
     private fun select(ref: CharRef) {
