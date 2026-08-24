@@ -174,7 +174,7 @@ class ReaderService : AccessibilityService() {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor(Color.TRANSPARENT)
-                setStroke(dp(2), 0x1AFFFFFF)
+                setStroke(dp(2), 0x80000000.toInt())
             }
         }
         val params = WindowManager.LayoutParams(
