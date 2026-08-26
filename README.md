@@ -13,8 +13,8 @@ By default DianDu shows **traditional characters (繁體)** and **zhuyin
 pinyin in the app's settings screen.
 
 <p align="center">
-  <img src="screenshots/sample.jpg" width="280"
-       alt="DianDu annotating 嗆涼力 with zhuyin on screen, with the floating 讀 button in the corner">
+  <img src="screenshots/reading-mode.png" width="280"
+       alt="Reading mode on DianDu's own settings screen: 繁體 is selected and the panel shows its zhuyin (ㄈㄢˊ ㄊㄧˇ) and English definition">
 </p>
 
 Everything runs **on-device**: screen text is read through Android's
