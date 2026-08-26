@@ -65,6 +65,12 @@ class MainActivity : Activity() {
         root.addView(dictProgress, lp(dp(4)))
         root.addView(serviceStatus, lp(dp(16)))
         root.addView(enableButton, lp(dp(12)))
+        root.addView(Switch(this).apply {
+            text = getString(R.string.pref_overlay)
+            textSize = 15f
+            isChecked = Prefs.overlayEnabled(this@MainActivity)
+            setOnCheckedChangeListener { _, v -> Prefs.setOverlayEnabled(this@MainActivity, v) }
+        }, lp(dp(12)))
 
         fun prefRow(title: String, optionA: String, optionB: String,
                     initialA: Boolean, onChange: (Boolean) -> Unit): View {

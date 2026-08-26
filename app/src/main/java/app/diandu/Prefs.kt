@@ -9,8 +9,17 @@ object Prefs {
     private const val KEY_TRADITIONAL = "traditional"
     private const val KEY_AUTO_RESCAN = "auto_rescan"
     private const val KEY_DEF_LANG = "def_lang"
+    const val KEY_OVERLAY_ENABLED = "overlay_enabled"
 
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    fun registerListener(c: Context, l: android.content.SharedPreferences.OnSharedPreferenceChangeListener) =
+        prefs(c).registerOnSharedPreferenceChangeListener(l)
+    fun unregisterListener(c: Context, l: android.content.SharedPreferences.OnSharedPreferenceChangeListener) =
+        prefs(c).unregisterOnSharedPreferenceChangeListener(l)
+
+    fun overlayEnabled(c: Context): Boolean = prefs(c).getBoolean(KEY_OVERLAY_ENABLED, true)
+    fun setOverlayEnabled(c: Context, v: Boolean) = prefs(c).edit().putBoolean(KEY_OVERLAY_ENABLED, v).apply()
 
     fun zhuyin(c: Context): Boolean = prefs(c).getBoolean(KEY_ZHUYIN, true)
     fun setZhuyin(c: Context, v: Boolean) = prefs(c).edit().putBoolean(KEY_ZHUYIN, v).apply()

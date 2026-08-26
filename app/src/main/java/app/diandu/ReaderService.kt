@@ -66,11 +66,28 @@ class ReaderService : AccessibilityService() {
     private var selection: CharRef? = null
     private var currentMatch: WordMatch? = null
 
+    // Must stay a field: SharedPreferences only holds listeners weakly.
+    private val prefListener =
+        android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == Prefs.KEY_OVERLAY_ENABLED) applyOverlayEnabled()
+        }
+
     override fun onServiceConnected() {
         Log.i(TAG, "service connected")
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         executor.execute { loadDict(Prefs.defLang(this)) }
         showFloatingButton()
+        Prefs.registerListener(this, prefListener)
+        applyOverlayEnabled()
+    }
+
+    /** The in-app toggle: hiding the overlay leaves reading mode and hides
+     *  the bubble without touching the accessibility service itself. */
+    private fun applyOverlayEnabled() {
+        val enabled = Prefs.overlayEnabled(this)
+        Log.i(TAG, "overlay enabled: $enabled")
+        if (!enabled && overlay != null) exitReadingMode()
+        setButtonVisible(enabled)
     }
 
     private fun loadDict(lang: String) {
@@ -142,6 +159,7 @@ class ReaderService : AccessibilityService() {
     override fun onInterrupt() = Unit
 
     override fun onDestroy() {
+        Prefs.unregisterListener(this, prefListener)
         handler.removeCallbacks(autoRescanRunnable)
         handler.removeCallbacks(appSwitchCheck)
         hideMessage()
@@ -281,7 +299,7 @@ class ReaderService : AccessibilityService() {
         scannedPackage = null
         selection = null
         setButtonReading(false)
-        setButtonVisible(true)
+        setButtonVisible(Prefs.overlayEnabled(this))
     }
 
     private fun autoRescan() {
