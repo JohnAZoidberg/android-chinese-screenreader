@@ -12,6 +12,11 @@ By default DianDu shows **traditional characters (繁體)** and **zhuyin
 (ㄅㄆㄇ 注音)** — Taiwan conventions. Both are switchable to simplified and/or
 pinyin in the app's settings screen.
 
+<p align="center">
+  <img src="screenshots/sample.jpg" width="280"
+       alt="DianDu annotating 嗆涼力 with zhuyin on screen, with the floating 讀 button in the corner">
+</p>
+
 Everything runs **on-device**: screen text is read through Android's
 accessibility APIs (no OCR, no screenshots) and is never stored or transmitted.
 
