@@ -65,8 +65,9 @@ Tap a result to open its entry:
 - **DICT** shows pronunciations and full definitions.
 - **CHARS** lists the individual characters in word order. Tap one to open
   its own dictionary entry. Back returns to the original word's CHARS tab.
-- **GLYPHS** displays each character as large as the screen allows. Swipe up
-  to see the next character below it. This is a glyph viewer, not a
+- **GLYPHS** displays each character as large as the screen allows in the
+  handwritten-style Iansui font, with Android's font as a fallback. Swipe
+  up to see the next character below it. This is a glyph viewer, not a
   stroke-order animation.
 
 The word and pronunciation stay in place when you switch tabs, and each
@@ -116,6 +117,8 @@ auto-provisions a compiler toolchain if needed.
 ## License
 
 - App code: [MIT](LICENSE).
+- Glyph font: [Iansui](https://github.com/ButTaiwan/iansui), © The Iansui
+  Project Authors, bundled under the [SIL Open Font License 1.1](app/src/main/assets/licenses/Iansui-OFL.txt).
 - Dictionary data:
   - [CC-CEDICT](https://cc-cedict.org/), © CC-CEDICT contributors, licensed
     [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) (bundled

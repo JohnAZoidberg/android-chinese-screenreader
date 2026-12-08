@@ -25,6 +25,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import java.util.Locale
 import java.util.concurrent.Executors
 
 class DictionaryActivity : Activity() {
@@ -44,6 +45,7 @@ class DictionaryActivity : Activity() {
             0xff52655c.toInt(), 0xff23664f.toInt(), 0xffe5efe7.toInt(), 0xffdbe3da.toInt())
     }
 
+    private val glyphTypeface by lazy { resources.getFont(R.font.iansui_regular) }
     private val history by lazy { LookupHistory(this) }
     private val executor = Executors.newSingleThreadExecutor()
     private val handler = Handler(Looper.getMainLooper())
@@ -395,6 +397,9 @@ class DictionaryActivity : Activity() {
             val glyph = label(char, 100f).apply {
                 gravity = Gravity.CENTER
                 includeFontPadding = false
+                typeface = glyphTypeface
+                textLocale = if (Prefs.traditional(this@DictionaryActivity)) Locale.TAIWAN
+                    else Locale.SIMPLIFIED_CHINESE
             }
             glyphs.add(glyph)
             list.addView(column().apply {
