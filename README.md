@@ -46,7 +46,11 @@ accessibility APIs (no OCR, no screenshots) and is never stored or transmitted.
 Open DianDu to search the bundled offline dictionary without enabling the
 screen reader. Type or paste traditional or simplified Chinese, or search
 by pinyin. Exact headwords appear before words that start with your query.
-Results show pronunciation and a definition preview.
+Results show pronunciation and a definition preview. Paste a Chinese
+sentence into the same field to see its words in order when the text is not
+a headword or prefix. Tap a recognized word to open its entry. Punctuation,
+spaces, and non-Chinese text are skipped. Word boundaries are estimated
+from the dictionary, so some splits may be imperfect.
 
 Clear the search field to see your recent lookups. DianDu keeps up to 100
 entries on this device, newest first. Tap a word to reopen it, or use

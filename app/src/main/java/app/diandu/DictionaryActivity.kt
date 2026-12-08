@@ -191,19 +191,20 @@ class DictionaryActivity : Activity() {
         }
         results.addView(message("Searching…"))
         val task = Runnable {
-            load({ dict -> dict.search(text, Prefs.traditional(this)) }) { outcome ->
+            load({ dict -> dict.searchInput(text, Prefs.traditional(this)) }) { outcome ->
                 if (version != searchVersion) return@load
                 results.removeAllViews()
-                outcome.fold(onSuccess = { entries ->
-                    if (entries.isNotEmpty()) results.addView(sectionTitle("RESULTS"))
-                    entries.forEach { entry ->
-                        val word = displayWord(entry)
-                        results.addView(row(word, reading(entry), entry.defs.firstOrNull().orEmpty()) {
-                            openEntry(word)
-                        })
+                outcome.fold(onSuccess = { result ->
+                    if (result.words.isNotEmpty()) {
+                        results.addView(sectionTitle(if (result.isSentence) "WORDS IN SENTENCE" else "RESULTS"))
+                    }
+                    result.words.forEach { (word, entry) ->
+                        val action = entry?.let { { openEntry(displayWord(it)) } }
+                        results.addView(row(word, entry?.let(::reading).orEmpty(),
+                            entry?.defs?.firstOrNull() ?: "No dictionary entry", action))
                         results.addView(divider())
                     }
-                    if (entries.isEmpty()) results.addView(message("No matching words"))
+                    if (result.words.isEmpty()) results.addView(message("No matching words"))
                 }, onFailure = { results.addView(message("Could not load the dictionary")) })
             }
         }
@@ -221,7 +222,7 @@ class DictionaryActivity : Activity() {
                 addView(label("Look up a word", 22f, true).apply {
                     setPadding(0, dp(5), 0, dp(4))
                 })
-                addView(label("Type or paste Chinese, or enter pinyin.", 15f).apply {
+                addView(label("Type a word, enter pinyin, or paste a Chinese sentence.", 15f).apply {
                     setTextColor(colors.muted)
                 })
             })
