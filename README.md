@@ -57,6 +57,9 @@ Tap a result to open its entry:
   to see the next character below it. This is a glyph viewer, not a
   stroke-order animation.
 
+The word and pronunciation stay in place when you switch tabs, and each
+tab keeps its scroll position while the entry is open.
+
 The dictionary follows your script, pronunciation, and definition-language
 settings. Open settings from the dictionary screen, or tap **Open in
 dictionary** in the reader overlay to look up the selected word directly.

@@ -251,8 +251,7 @@ class DictionaryActivity : Activity() {
             addView(control("‹", 28f) { popEntry() }.apply { contentDescription = "Back" })
             addView(eyebrow("DICTIONARY"))
         })
-        val compact = page.tab == 2
-        screen.addView(label(page.word, if (compact) 30f else 46f, true).apply {
+        screen.addView(label(page.word, 46f, true).apply {
             setPadding(dp(22), 0, dp(22), 0)
             maxLines = 2
         })
@@ -264,76 +263,90 @@ class DictionaryActivity : Activity() {
         }
         screen.addView(pronunciation)
         val tabs = LinearLayout(this).apply { setPadding(dp(16), 0, dp(16), 0) }
-        val names = listOf("DICT", "CHARS", "GLYPHS")
-        names.forEachIndexed { i, title ->
-            val active = page.tab == i
+        val body = FrameLayout(this)
+        val buttons = mutableListOf<TextView>()
+        val indicators = mutableListOf<View>()
+        val panels = List(3) { column().also { body.addView(it, FrameLayout.LayoutParams(-1, -1)) } }
+
+        fun selectTab(index: Int) {
+            page.tab = index
+            for (i in panels.indices) {
+                val active = i == index
+                panels[i].visibility = if (active) View.VISIBLE else View.INVISIBLE
+                buttons[i].isSelected = active
+                buttons[i].setTextColor(if (active) colors.accent else colors.muted)
+                indicators[i].visibility = if (active) View.VISIBLE else View.INVISIBLE
+            }
+        }
+
+        listOf("DICT", "CHARS", "GLYPHS").forEachIndexed { i, title ->
             tabs.addView(FrameLayout(this).apply {
-                addView(control(title) {
-                    if (!active) {
-                        page.tab = i
-                        showEntry()
-                    }
-                }.apply {
-                    isSelected = active
-                    letterSpacing = 0.09f
-                    setTextColor(if (active) colors.accent else colors.muted)
-                }, FrameLayout.LayoutParams(-1, dp(48)))
-                if (active) addView(View(this@DictionaryActivity).apply {
+                val button = control(title) { selectTab(i) }.apply { letterSpacing = 0.09f }
+                val indicator = View(this@DictionaryActivity).apply {
                     background = shape(colors.accent, 2)
-                }, FrameLayout.LayoutParams(-1, dp(3), Gravity.BOTTOM).apply {
+                }
+                addView(button, FrameLayout.LayoutParams(-1, dp(48)))
+                addView(indicator, FrameLayout.LayoutParams(-1, dp(3), Gravity.BOTTOM).apply {
                     setMargins(dp(14), 0, dp(14), 0)
                 })
+                buttons.add(button)
+                indicators.add(indicator)
             }, weightWidth())
         }
+
+        // Keep the header and each scroll view attached when changing tabs.
         screen.addView(tabs)
         screen.addView(divider())
-        val body = column()
         screen.addView(body, weightHeight())
+        val definitions = entryContent(panels[0])
+        val characters = entryContent(panels[1])
+        definitions.addView(message("Loading…"))
+        characters.addView(message("Loading…"))
+        showGlyphs(panels[2], page.word)
+        selectTab(page.tab)
         root.addView(screen, weightHeight())
-        if (page.tab == 2) showGlyphs(body, page.word) else body.addView(message("Loading…"))
-        val tab = page.tab
+
+        // Load both dictionary panels once per entry, independent of the selected tab.
         load({ dict ->
             val entries = dict.lookup(page.word)
-            val chars = if (tab == 1) wordCharacters(page.word).map { it to dict.lookup(it) } else emptyList()
+            val chars = wordCharacters(page.word).map { it to dict.lookup(it) }
             entries to chars
         }) { outcome ->
             if (version != entryVersion) return@load
+            definitions.removeAllViews()
+            characters.removeAllViews()
             outcome.fold(onSuccess = { (entries, chars) ->
                 val readings = entries.map { reading(it) }.distinct()
                 if (readings.isNotEmpty()) {
                     pronunciation.text = readings.joinToString("  /  ")
                     pronunciation.visibility = View.VISIBLE
                 }
-                if (tab != 2) {
-                    val content = column().apply { setPadding(dp(20), dp(12), dp(20), dp(20)) }
-                    body.removeAllViews()
-                    body.addView(ScrollView(this).apply { addView(content) }, weightHeight())
-                    if (tab == 0) {
-                        if (entries.isEmpty()) content.addView(message("No dictionary entry"))
-                        if (entries.isNotEmpty()) content.addView(sectionTitle("DEFINITIONS"))
-                        entries.forEach { entry ->
-                            content.addView(definition(entry), LinearLayout.LayoutParams(-1, -2).apply {
-                                bottomMargin = dp(10)
-                            })
-                        }
-                    } else {
-                        content.addView(sectionTitle("CHARACTERS"))
-                        chars.forEach { (char, matches) ->
-                            val first = matches.firstOrNull()
-                            content.addView(row(char, first?.let(::reading).orEmpty(),
-                                first?.defs?.firstOrNull() ?: "No standalone definition",
-                                if (char != page.word) { { openEntry(char) } } else null))
-                            content.addView(divider())
-                        }
-                    }
+                if (entries.isEmpty()) definitions.addView(message("No dictionary entry"))
+                else definitions.addView(sectionTitle("DEFINITIONS"))
+                entries.forEach { entry ->
+                    definitions.addView(definition(entry), LinearLayout.LayoutParams(-1, -2).apply {
+                        bottomMargin = dp(10)
+                    })
+                }
+                characters.addView(sectionTitle("CHARACTERS"))
+                chars.forEach { (char, matches) ->
+                    val first = matches.firstOrNull()
+                    characters.addView(row(char, first?.let(::reading).orEmpty(),
+                        first?.defs?.firstOrNull() ?: "No standalone definition",
+                        if (char != page.word) { { openEntry(char) } } else null))
+                    characters.addView(divider())
                 }
             }, onFailure = {
-                if (tab != 2) {
-                    body.removeAllViews()
-                    body.addView(message("Could not load the dictionary"))
-                }
+                definitions.addView(message("Could not load the dictionary"))
+                characters.addView(message("Could not load the dictionary"))
             })
         }
+    }
+
+    private fun entryContent(panel: LinearLayout): LinearLayout {
+        val content = column().apply { setPadding(dp(20), dp(12), dp(20), dp(20)) }
+        panel.addView(ScrollView(this).apply { addView(content) }, weightHeight())
+        return content
     }
 
     private fun showGlyphs(body: LinearLayout, word: String) {
@@ -363,17 +376,25 @@ class DictionaryActivity : Activity() {
                 }, weightHeight().apply { topMargin = dp(8) })
             })
         }
-        val scroll = ScrollView(this).apply { addView(list) }
-        scroll.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
-            val w = right - left
-            val h = bottom - top
-            if (w > 0 && h > 0 && (w != oldRight - oldLeft || h != oldBottom - oldTop)) {
-                glyphs.forEachIndexed { i, glyph ->
-                    list.getChildAt(i).layoutParams = LinearLayout.LayoutParams(-1, h)
-                    glyph.setTextSize(TypedValue.COMPLEX_UNIT_PX, minOf(w - dp(56), h - dp(90)).coerceAtLeast(1) * 0.81f)
+        val scroll = object : ScrollView(this) {
+            private var viewportWidth = 0
+            private var viewportHeight = 0
+
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val w = MeasureSpec.getSize(widthMeasureSpec)
+                val h = MeasureSpec.getSize(heightMeasureSpec)
+                if (w > 0 && h > 0 && (w != viewportWidth || h != viewportHeight)) {
+                    viewportWidth = w
+                    viewportHeight = h
+                    glyphs.forEachIndexed { i, glyph ->
+                        list.getChildAt(i).layoutParams.height = h
+                        glyph.setTextSize(TypedValue.COMPLEX_UNIT_PX,
+                            minOf(w - dp(56), h - dp(90)).coerceAtLeast(1) * 0.81f)
+                    }
                 }
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
             }
-        }
+        }.apply { addView(list) }
         body.addView(scroll, weightHeight())
     }
 
