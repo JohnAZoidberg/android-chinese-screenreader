@@ -41,7 +41,7 @@ install:
 	$(ADB_S) install -r $(APK)
 
 run:
-	$(ADB_S) shell am start -n $(APP)/.MainActivity
+	$(ADB_S) shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p $(APP)
 
 stop:
 	$(ADB_S) shell am force-stop $(APP)

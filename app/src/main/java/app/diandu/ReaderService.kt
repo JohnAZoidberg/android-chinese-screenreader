@@ -3,6 +3,7 @@ package app.diandu
 import android.accessibilityservice.AccessibilityService
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Intent
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Canvas
@@ -446,6 +447,14 @@ class ReaderService : AccessibilityService() {
         panel.addView(nav, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(4) })
+
+        panel.addView(navButton("Open in dictionary") {
+            val selected = currentMatch?.word ?: return@navButton
+            exitReadingMode()
+            startActivity(Intent(this, DictionaryActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra(DictionaryActivity.EXTRA_WORD, selected))
+        }.apply { textSize = 15f })
 
         panel.visibility = View.GONE
         root.addView(panel, FrameLayout.LayoutParams(

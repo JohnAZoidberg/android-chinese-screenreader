@@ -41,9 +41,29 @@ accessibility APIs (no OCR, no screenshots) and is never stored or transmitted.
   or diacritic pinyin (Tái wān), colored by tone
   (1 red, 2 green, 3 blue, 4 purple, 5 gray).
 
-## Usage
+## Dictionary
 
-1. Build & install (below), open the app once so the dictionary builds (~a few seconds).
+Open DianDu to search the bundled offline dictionary without enabling the
+screen reader. Type or paste traditional or simplified Chinese, or search
+by pinyin. Exact headwords appear before words that start with your query.
+Results show pronunciation and a definition preview.
+
+Tap a result to open its entry:
+
+- **DICT** shows pronunciations and full definitions.
+- **CHARS** lists the individual characters in word order. Tap one to open
+  its own dictionary entry. Back returns to the original word's CHARS tab.
+- **GLYPHS** displays each character as large as the screen allows. Swipe up
+  to see the next character below it. This is a glyph viewer, not a
+  stroke-order animation.
+
+The dictionary follows your script, pronunciation, and definition-language
+settings. Open settings from the dictionary screen, or tap **Open in
+dictionary** in the reader overlay to look up the selected word directly.
+
+## Screen reader usage
+
+1. Build & install (below). The dictionary builds on first use (~a few seconds).
 2. Enable **DianDu screen reader** in *Settings → Accessibility*.
 3. A floating 讀 button appears; drag it wherever you like.
 4. Tap it → it becomes a draggable ✕ and every Chinese character on screen

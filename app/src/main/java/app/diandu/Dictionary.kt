@@ -50,6 +50,45 @@ class Dictionary private constructor(private val db: SQLiteDatabase) {
         return out
     }
 
+    fun search(query: String, traditional: Boolean, limit: Int = 60): List<DictEntry> {
+        val text = query.trim()
+        if (text.isEmpty()) return emptyList()
+        val phonetic = text.all {
+            it in 'a'..'z' || it in 'A'..'Z' || it in '1'..'5' ||
+                it.isWhitespace() || it in "'’:-" ||
+                Character.UnicodeScript.of(it.code) == Character.UnicodeScript.LATIN ||
+                Character.getType(it) == Character.NON_SPACING_MARK.toInt()
+        }
+        val key = if (phonetic) pinyinSearchKey(text) else text
+        if (key.isEmpty()) return emptyList()
+        val headword = if (traditional) "trad" else "simp"
+        val columns = if (phonetic) listOf("search_pinyin") else listOf("trad", "simp")
+        val upper = key + String(Character.toChars(Character.MAX_CODE_POINT))
+        val where = columns.joinToString(" OR ") { "($it >= ? AND $it < ?)" }
+        val exact = columns.joinToString(" OR ") { "$it = ?" }
+        val args = columns.map { key } + columns.flatMap { listOf(key, upper) } + limit.toString()
+        val results = db.rawQuery(
+            """SELECT trad, simp, pinyin, defs, MIN(CASE WHEN $exact THEN 0 ELSE 1 END) AS rank
+                FROM entries WHERE $where GROUP BY $headword
+                ORDER BY rank, length($headword), $headword LIMIT ?""",
+            args.toTypedArray()
+        ).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) {
+                    add(cursor.getInt(4) to DictEntry(cursor.getString(0), cursor.getString(1),
+                        cursor.getString(2), cursor.getString(3).split('/')))
+                }
+            }
+        }
+        val secondary = fallback?.search(text, traditional, limit).orEmpty()
+        fun word(e: DictEntry) = if (traditional) e.trad else e.simp
+        return (results.map { it.second } + secondary).distinctBy(::word)
+            .sortedWith(compareBy<DictEntry> {
+                if (phonetic) pinyinSearchKey(it.pinyin) != key else it.trad != key && it.simp != key
+            }.thenBy { word(it).length }.thenBy(::word))
+            .take(limit)
+    }
+
     /**
      * Finds the best dictionary word covering character [index] of [text]:
      * the longest match that contains the tapped character, ties broken in
@@ -79,10 +118,9 @@ class Dictionary private constructor(private val db: SQLiteDatabase) {
         private const val SEG_MAX_LEN = 8
 
         private val SOURCES = mapOf(
-            // "cedict.db" matches the database name of app versions <= 0.1,
-            // so existing installs don't rebuild.
-            LANG_EN to Source("cedict.dat", "cedict.db", 3_970_000L),
-            LANG_DE to Source("handedict.dat", "handedict.db", 6_141_000L),
+            // v2 includes the normalized pinyin search index.
+            LANG_EN to Source("cedict.dat", "cedict-v2.db", 3_970_000L),
+            LANG_DE to Source("handedict.dat", "handedict-v2.db", 6_141_000L),
         )
 
         private val LINE_RE = Regex("""^(\S+) (\S+) \[([^\]]*)\] /(.+)/\s*$""")
@@ -162,14 +200,14 @@ class Dictionary private constructor(private val db: SQLiteDatabase) {
         }
 
         private fun build(context: Context, db: SQLiteDatabase, source: Source, onProgress: ((Int) -> Unit)?) {
-            db.execSQL("CREATE TABLE entries (trad TEXT NOT NULL, simp TEXT NOT NULL, pinyin TEXT NOT NULL, defs TEXT NOT NULL)")
+            db.execSQL("CREATE TABLE entries (trad TEXT NOT NULL, simp TEXT NOT NULL, pinyin TEXT NOT NULL, defs TEXT NOT NULL, search_pinyin TEXT NOT NULL)")
             val counting = object : java.io.FilterInputStream(context.assets.open(source.asset)) {
                 var read = 0L
                 override fun read(b: ByteArray, off: Int, len: Int): Int =
                     super.read(b, off, len).also { if (it > 0) read += it }
             }
             val reader = BufferedReader(InputStreamReader(GZIPInputStream(counting), Charsets.UTF_8))
-            val stmt = db.compileStatement("INSERT INTO entries VALUES (?, ?, ?, ?)")
+            val stmt = db.compileStatement("INSERT INTO entries VALUES (?, ?, ?, ?, ?)")
             db.beginTransaction()
             try {
                 var line: String?
@@ -182,6 +220,7 @@ class Dictionary private constructor(private val db: SQLiteDatabase) {
                     stmt.bindString(2, m.groupValues[2])
                     stmt.bindString(3, m.groupValues[3])
                     stmt.bindString(4, m.groupValues[4])
+                    stmt.bindString(5, pinyinSearchKey(m.groupValues[3]))
                     stmt.executeInsert()
                     if (++n % 2000 == 0) {
                         val pct = (counting.read / source.gzBytes.toFloat() * 100).toInt().coerceIn(0, 99)
@@ -191,6 +230,7 @@ class Dictionary private constructor(private val db: SQLiteDatabase) {
                 }
                 db.execSQL("CREATE INDEX idx_simp ON entries(simp)")
                 db.execSQL("CREATE INDEX idx_trad ON entries(trad)")
+                db.execSQL("CREATE INDEX idx_pinyin ON entries(search_pinyin)")
                 db.setTransactionSuccessful()
             } finally {
                 db.endTransaction()
