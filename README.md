@@ -6,7 +6,8 @@ An open-source Android **tap-to-define screen reader for Chinese**, inspired by
 A floating 讀 button hovers over your other apps. Tap it to enter **reading
 mode**: tap any Chinese character on screen and DianDu highlights the word it
 belongs to and shows its pronunciation (tone-colored) and English definitions.
-Arrow buttons step through the characters on screen one by one.
+The arrow buttons (◀ and ▶) move word by word. Use ⊖ or ⊕ to remove or add
+one character at the right edge of the selection.
 
 By default DianDu shows **traditional characters (繁體)** and **zhuyin
 (ㄅㄆㄇ 注音)** — Taiwan conventions. Both are switchable to simplified and/or
