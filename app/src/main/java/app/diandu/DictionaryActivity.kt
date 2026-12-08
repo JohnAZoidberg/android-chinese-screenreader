@@ -2,6 +2,12 @@ package app.diandu
 
 import android.app.Activity
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.content.res.Configuration
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.graphics.Typeface
 import android.os.Bundle
 import android.os.Handler
@@ -13,7 +19,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
 import android.view.inputmethod.InputMethodManager
-import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -22,6 +28,20 @@ import java.util.concurrent.Executors
 
 class DictionaryActivity : Activity() {
     private data class EntryPage(val word: String, var tab: Int = 0)
+
+    private data class Palette(
+        val paper: Int, val surface: Int, val ink: Int, val muted: Int,
+        val accent: Int, val tint: Int, val rule: Int
+    )
+
+    private val colors by lazy {
+        val dark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
+            Configuration.UI_MODE_NIGHT_YES
+        if (dark) Palette(0xff141c1a.toInt(), 0xff1d2925.toInt(), 0xffecf3ec.toInt(),
+            0xffaabbb2.toInt(), 0xff91d7b6.toInt(), 0xff243d33.toInt(), 0xff32443d.toInt())
+        else Palette(0xfffaf8f2.toInt(), 0xfffffdf8.toInt(), 0xff192924.toInt(),
+            0xff52655c.toInt(), 0xff23664f.toInt(), 0xffe5efe7.toInt(), 0xffdbe3da.toInt())
+    }
 
     private val executor = Executors.newSingleThreadExecutor()
     private val handler = Handler(Looper.getMainLooper())
@@ -41,6 +61,7 @@ class DictionaryActivity : Activity() {
         actionBar?.hide()
         root = column().apply {
             isFocusableInTouchMode = true
+            setBackgroundColor(colors.paper)
             setOnApplyWindowInsetsListener { view, insets ->
                 if (android.os.Build.VERSION.SDK_INT >= 30) {
                     val safe = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
@@ -53,12 +74,23 @@ class DictionaryActivity : Activity() {
         searchScreen = column()
         searchScreen.addView(LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), 0, dp(12), 0)
-            addView(label("Dictionary", 26f, true), weightWidth())
-            addView(button("Settings") { startActivity(Intent(this@DictionaryActivity, MainActivity::class.java)) })
+            setPadding(dp(22), dp(12), dp(16), dp(12))
+            addView(column().apply {
+                addView(eyebrow("DIANDU  點讀"))
+                addView(label("Dictionary", 32f, true))
+            }, weightWidth())
+            addView(control("Settings") {
+                startActivity(Intent(this@DictionaryActivity, MainActivity::class.java))
+            })
         })
         query = EditText(this).apply {
             hint = "Search Chinese or pinyin"
+            textSize = 16f
+            setTextColor(colors.ink)
+            setHintTextColor(colors.muted)
+            background = null
+            setPadding(dp(10), 0, dp(4), 0)
+            minHeight = dp(52)
             setSingleLine(true)
             inputType = android.text.InputType.TYPE_CLASS_TEXT
             imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
@@ -73,13 +105,23 @@ class DictionaryActivity : Activity() {
                 override fun afterTextChanged(s: Editable?) = Unit
             })
         }
-        searchScreen.addView(LinearLayout(this).apply {
+        val searchBar = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), 0, dp(12), 0)
+            background = shape(colors.surface, 16, colors.rule)
+            addView(label("⌕", 24f).apply {
+                gravity = Gravity.CENTER
+                setTextColor(colors.accent)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, LinearLayout.LayoutParams(dp(36), dp(48)))
             addView(query, weightWidth())
-            addView(button("Clear") { query.text.clear() })
+            addView(control("×", 23f) { query.text.clear() }.apply {
+                contentDescription = "Clear search"
+            })
+        }
+        searchScreen.addView(searchBar, LinearLayout.LayoutParams(-1, -2).apply {
+            setMargins(dp(20), 0, dp(20), dp(10))
         })
-        results = column()
+        results = column().apply { setPadding(dp(20), dp(8), dp(20), dp(16)) }
         resultsScroll = ScrollView(this).apply { addView(results) }
         searchScreen.addView(resultsScroll, weightHeight())
         root.addView(searchScreen, weightHeight())
@@ -106,6 +148,18 @@ class DictionaryActivity : Activity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        visibleInstances++
+        onVisibilityChanged?.invoke()
+    }
+
+    override fun onStop() {
+        visibleInstances--
+        onVisibilityChanged?.invoke()
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
         val current = Triple(Prefs.defLang(this), Prefs.traditional(this), Prefs.zhuyin(this))
@@ -130,7 +184,17 @@ class DictionaryActivity : Activity() {
         results.removeAllViews()
         resultsScroll.scrollTo(0, 0)
         if (text.isEmpty()) {
-            results.addView(message("Type or paste Chinese, or enter pinyin, to look up a word."))
+            results.addView(column().apply {
+                background = shape(colors.tint, 16)
+                setPadding(dp(18), dp(16), dp(18), dp(16))
+                addView(eyebrow("OFFLINE DICTIONARY"))
+                addView(label("Look up a word", 22f, true).apply {
+                    setPadding(0, dp(5), 0, dp(4))
+                })
+                addView(label("Type or paste Chinese, or enter pinyin.", 15f).apply {
+                    setTextColor(colors.muted)
+                })
+            })
             return
         }
         results.addView(message("Searching…"))
@@ -139,9 +203,13 @@ class DictionaryActivity : Activity() {
                 if (version != searchVersion) return@load
                 results.removeAllViews()
                 outcome.fold(onSuccess = { entries ->
+                    if (entries.isNotEmpty()) results.addView(sectionTitle("RESULTS"))
                     entries.forEach { entry ->
                         val word = displayWord(entry)
-                        results.addView(row(word, summary(entry)) { openEntry(word) })
+                        results.addView(row(word, reading(entry), entry.defs.firstOrNull().orEmpty()) {
+                            openEntry(word)
+                        })
+                        results.addView(divider())
                     }
                     if (entries.isEmpty()) results.addView(message("No matching words"))
                 }, onFailure = { results.addView(message("Could not load the dictionary")) })
@@ -179,29 +247,48 @@ class DictionaryActivity : Activity() {
         val screen = column()
         screen.addView(LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            addView(button("‹") { popEntry() }.apply {
-                contentDescription = "Back"
-            })
-            addView(label(page.word, 30f, true), weightWidth())
+            setPadding(dp(8), dp(4), dp(16), 0)
+            addView(control("‹", 28f) { popEntry() }.apply { contentDescription = "Back" })
+            addView(eyebrow("DICTIONARY"))
         })
-        val pronunciation = message("").apply { visibility = View.GONE }
+        val compact = page.tab == 2
+        screen.addView(label(page.word, if (compact) 30f else 46f, true).apply {
+            setPadding(dp(22), 0, dp(22), 0)
+            maxLines = 2
+        })
+        val pronunciation = label("", 17f).apply {
+            setTextColor(colors.accent)
+            setPadding(dp(22), 0, dp(22), dp(12))
+            visibility = View.GONE
+            maxLines = 2
+        }
         screen.addView(pronunciation)
-        val tabs = LinearLayout(this)
-        screen.addView(tabs)
-        val body = column()
-        screen.addView(body, weightHeight())
+        val tabs = LinearLayout(this).apply { setPadding(dp(16), 0, dp(16), 0) }
         val names = listOf("DICT", "CHARS", "GLYPHS")
         names.forEachIndexed { i, title ->
-            tabs.addView(button(title) {
-                if (page.tab != i) {
-                    page.tab = i
-                    showEntry()
-                }
-            }.apply {
-                isSelected = page.tab == i
-                isEnabled = page.tab != i
+            val active = page.tab == i
+            tabs.addView(FrameLayout(this).apply {
+                addView(control(title) {
+                    if (!active) {
+                        page.tab = i
+                        showEntry()
+                    }
+                }.apply {
+                    isSelected = active
+                    letterSpacing = 0.09f
+                    setTextColor(if (active) colors.accent else colors.muted)
+                }, FrameLayout.LayoutParams(-1, dp(48)))
+                if (active) addView(View(this@DictionaryActivity).apply {
+                    background = shape(colors.accent, 2)
+                }, FrameLayout.LayoutParams(-1, dp(3), Gravity.BOTTOM).apply {
+                    setMargins(dp(14), 0, dp(14), 0)
+                })
             }, weightWidth())
         }
+        screen.addView(tabs)
+        screen.addView(divider())
+        val body = column()
+        screen.addView(body, weightHeight())
         root.addView(screen, weightHeight())
         if (page.tab == 2) showGlyphs(body, page.word) else body.addView(message("Loading…"))
         val tab = page.tab
@@ -218,21 +305,25 @@ class DictionaryActivity : Activity() {
                     pronunciation.visibility = View.VISIBLE
                 }
                 if (tab != 2) {
-                    val content = column()
+                    val content = column().apply { setPadding(dp(20), dp(12), dp(20), dp(20)) }
                     body.removeAllViews()
                     body.addView(ScrollView(this).apply { addView(content) }, weightHeight())
                     if (tab == 0) {
                         if (entries.isEmpty()) content.addView(message("No dictionary entry"))
+                        if (entries.isNotEmpty()) content.addView(sectionTitle("DEFINITIONS"))
                         entries.forEach { entry ->
-                            content.addView(message(reading(entry) + "\n" +
-                                entry.defs.mapIndexed { i, gloss -> "${i + 1}. $gloss" }.joinToString("\n")))
+                            content.addView(definition(entry), LinearLayout.LayoutParams(-1, -2).apply {
+                                bottomMargin = dp(10)
+                            })
                         }
                     } else {
+                        content.addView(sectionTitle("CHARACTERS"))
                         chars.forEach { (char, matches) ->
-                            val detail = matches.firstOrNull()?.let(::summary) ?: "No standalone definition"
-                            content.addView(row(char, detail, if (char != page.word) {
-                                { openEntry(char) }
-                            } else null))
+                            val first = matches.firstOrNull()
+                            content.addView(row(char, first?.let(::reading).orEmpty(),
+                                first?.defs?.firstOrNull() ?: "No standalone definition",
+                                if (char != page.word) { { openEntry(char) } } else null))
+                            content.addView(divider())
                         }
                     }
                 }
@@ -256,11 +347,20 @@ class DictionaryActivity : Activity() {
             }
             glyphs.add(glyph)
             list.addView(column().apply {
-                addView(label("${index + 1} of ${chars.size}", 14f).apply {
-                    gravity = Gravity.END
-                    setPadding(dp(12), dp(8), dp(16), 0)
+                setPadding(dp(20), dp(12), dp(20), dp(16))
+                addView(LinearLayout(this@DictionaryActivity).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    addView(eyebrow("CHARACTER"), weightWidth())
+                    addView(eyebrow("${index + 1} of ${chars.size}").apply {
+                        background = shape(colors.tint, 20)
+                        setPadding(dp(12), dp(7), dp(12), dp(7))
+                    })
                 })
-                addView(glyph, weightHeight())
+                addView(FrameLayout(this@DictionaryActivity).apply {
+                    background = shape(colors.surface, 18, colors.rule)
+                    addView(GlyphGuide(), FrameLayout.LayoutParams(-1, -1))
+                    addView(glyph, FrameLayout.LayoutParams(-1, -1))
+                }, weightHeight().apply { topMargin = dp(8) })
             })
         }
         val scroll = ScrollView(this).apply { addView(list) }
@@ -270,7 +370,7 @@ class DictionaryActivity : Activity() {
             if (w > 0 && h > 0 && (w != oldRight - oldLeft || h != oldBottom - oldTop)) {
                 glyphs.forEachIndexed { i, glyph ->
                     list.getChildAt(i).layoutParams = LinearLayout.LayoutParams(-1, h)
-                    glyph.setTextSize(TypedValue.COMPLEX_UNIT_PX, minOf(w, h - dp(28)).coerceAtLeast(1) * 0.84f)
+                    glyph.setTextSize(TypedValue.COMPLEX_UNIT_PX, minOf(w - dp(56), h - dp(90)).coerceAtLeast(1) * 0.81f)
                 }
             }
         }
@@ -289,7 +389,6 @@ class DictionaryActivity : Activity() {
 
     private fun displayWord(entry: DictEntry) = if (Prefs.traditional(this)) entry.trad else entry.simp
     private fun reading(entry: DictEntry) = Prefs.renderPhonetic(this, entry.pinyin).joinToString(" ") { it.text }
-    private fun summary(entry: DictEntry) = reading(entry) + "\n" + entry.defs.firstOrNull().orEmpty()
     private fun hideKeyboard() {
         (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(query.windowToken, 0)
         query.clearFocus()
@@ -299,28 +398,118 @@ class DictionaryActivity : Activity() {
     private fun column() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
     private fun weightHeight() = LinearLayout.LayoutParams(-1, 0, 1f)
     private fun weightWidth() = LinearLayout.LayoutParams(0, -2, 1f)
+    private fun shape(fill: Int, radius: Int, stroke: Int? = null) = GradientDrawable().apply {
+        setColor(fill)
+        cornerRadius = dp(radius).toFloat()
+        stroke?.let { setStroke(dp(1), it) }
+    }
+
+    private fun ripple(radius: Int = 12) = RippleDrawable(
+        ColorStateList.valueOf(colors.tint), null, shape(0xffffffff.toInt(), radius))
+
     private fun label(value: String, size: Float, bold: Boolean = false) = TextView(this).apply {
         text = value
         textSize = size
-        if (bold) typeface = Typeface.DEFAULT_BOLD
+        setTextColor(colors.ink)
+        if (bold) typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     }
-    private fun message(value: String) = label(value, 16f).apply {
-        setPadding(dp(16), dp(10), dp(16), dp(10))
+
+    private fun eyebrow(value: String) = label(value, 11f, true).apply {
+        letterSpacing = 0.13f
+        setTextColor(colors.accent)
     }
-    private fun button(value: String, action: () -> Unit) = Button(this).apply {
-        text = value
-        setOnClickListener { action() }
+
+    private fun sectionTitle(value: String) = eyebrow(value).apply {
+        setPadding(0, dp(4), 0, dp(10))
+        if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
     }
-    private fun row(word: String, detail: String, action: (() -> Unit)?) = column().apply {
-        setPadding(dp(16), dp(8), dp(16), dp(8))
-        addView(label(word, 24f, true))
-        addView(label(detail, 15f).apply { maxLines = 3 })
-        if (action != null) {
-            val background = TypedValue()
-            theme.resolveAttribute(android.R.attr.selectableItemBackground, background, true)
-            setBackgroundResource(background.resourceId)
-            isFocusable = true
+
+    private fun divider() = View(this).apply {
+        setBackgroundColor(colors.rule)
+        layoutParams = LinearLayout.LayoutParams(-1, dp(1))
+    }
+
+    private fun message(value: String) = label(value, 15f).apply {
+        setTextColor(colors.muted)
+        setPadding(0, dp(12), 0, dp(12))
+    }
+
+    private fun control(value: String, size: Float = 13f, action: () -> Unit) =
+        android.widget.Button(this).apply {
+            text = value
+            textSize = size
+            isAllCaps = false
+            gravity = Gravity.CENTER
+            minWidth = dp(48)
+            minHeight = dp(48)
+            setPadding(dp(10), 0, dp(10), 0)
+            setTextColor(colors.accent)
+            background = ripple()
+            stateListAnimator = null
             setOnClickListener { action() }
+        }
+
+    private fun row(word: String, pronunciation: String, detail: String, action: (() -> Unit)?) =
+        LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(6), dp(11), dp(6), dp(11))
+            addView(column().apply {
+                addView(LinearLayout(this@DictionaryActivity).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    addView(label(word, 25f, true), LinearLayout.LayoutParams(-2, -2).apply {
+                        marginEnd = dp(10)
+                    })
+                    if (pronunciation.isNotBlank()) addView(label(pronunciation, 14f).apply {
+                        setTextColor(colors.accent)
+                    }, weightWidth())
+                })
+                addView(label(detail, 15f).apply {
+                    setTextColor(colors.muted)
+                    maxLines = 2
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                })
+            }, weightWidth())
+            if (action != null) {
+                addView(label("›", 22f).apply {
+                    setPadding(dp(8), 0, dp(2), 0)
+                    setTextColor(colors.muted)
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                })
+                background = ripple()
+                isFocusable = true
+                setOnClickListener { action() }
+            }
+        }
+
+    private fun definition(entry: DictEntry) = column().apply {
+        background = shape(colors.surface, 14, colors.rule)
+        setPadding(dp(14), dp(11), dp(14), dp(10))
+        addView(label(reading(entry), 15f, true).apply {
+            setTextColor(colors.accent)
+            setPadding(0, 0, 0, dp(7))
+        })
+        entry.defs.forEachIndexed { i, gloss ->
+            addView(label("${i + 1}.  $gloss", 16f).apply {
+                setPadding(0, dp(3), 0, dp(3))
+                setLineSpacing(dp(2).toFloat(), 1f)
+            })
+        }
+    }
+
+    private inner class GlyphGuide : View(this) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = colors.rule
+            strokeWidth = dp(1).toFloat()
+            style = Paint.Style.STROKE
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            val half = minOf(width, height) * 0.44f
+            val x = width / 2f
+            val y = height / 2f
+            canvas.drawRect(x - half, y - half, x + half, y + half, paint)
+            canvas.drawLine(x - half, y, x + half, y, paint)
+            canvas.drawLine(x, y - half, x, y + half, paint)
         }
     }
 
@@ -331,6 +520,10 @@ class DictionaryActivity : Activity() {
     }
 
     companion object {
+        private var visibleInstances = 0
+        internal val isVisible: Boolean get() = visibleInstances > 0
+        internal var onVisibilityChanged: (() -> Unit)? = null
+
         const val EXTRA_WORD = "app.diandu.WORD"
     }
 }

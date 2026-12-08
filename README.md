@@ -60,6 +60,7 @@ Tap a result to open its entry:
 The dictionary follows your script, pronunciation, and definition-language
 settings. Open settings from the dictionary screen, or tap **Open in
 dictionary** in the reader overlay to look up the selected word directly.
+The floating reader button stays out of the way while the dictionary is open.
 
 ## Screen reader usage
 

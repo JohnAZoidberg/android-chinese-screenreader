@@ -79,17 +79,20 @@ class ReaderService : AccessibilityService() {
         executor.execute { loadDict(Prefs.defLang(this)) }
         showFloatingButton()
         Prefs.registerListener(this, prefListener)
+        DictionaryActivity.onVisibilityChanged = ::applyOverlayEnabled
         applyOverlayEnabled()
     }
 
     /** The in-app toggle: hiding the overlay leaves reading mode and hides
      *  the bubble without touching the accessibility service itself. */
     private fun applyOverlayEnabled() {
-        val enabled = Prefs.overlayEnabled(this)
+        val enabled = bubbleAllowed()
         Log.i(TAG, "overlay enabled: $enabled")
         if (!enabled && overlay != null) exitReadingMode()
         setButtonVisible(enabled)
     }
+
+    private fun bubbleAllowed() = Prefs.overlayEnabled(this) && !DictionaryActivity.isVisible
 
     private fun loadDict(lang: String) {
         try {
@@ -160,6 +163,7 @@ class ReaderService : AccessibilityService() {
     override fun onInterrupt() = Unit
 
     override fun onDestroy() {
+        DictionaryActivity.onVisibilityChanged = null
         Prefs.unregisterListener(this, prefListener)
         handler.removeCallbacks(autoRescanRunnable)
         handler.removeCallbacks(appSwitchCheck)
@@ -300,7 +304,7 @@ class ReaderService : AccessibilityService() {
         scannedPackage = null
         selection = null
         setButtonReading(false)
-        setButtonVisible(Prefs.overlayEnabled(this))
+        setButtonVisible(bubbleAllowed())
     }
 
     private fun autoRescan() {
