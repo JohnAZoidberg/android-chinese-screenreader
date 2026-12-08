@@ -1,6 +1,7 @@
 package app.diandu
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.content.res.Configuration
@@ -43,6 +44,7 @@ class DictionaryActivity : Activity() {
             0xff52655c.toInt(), 0xff23664f.toInt(), 0xffe5efe7.toInt(), 0xffdbe3da.toInt())
     }
 
+    private val history by lazy { LookupHistory(this) }
     private val executor = Executors.newSingleThreadExecutor()
     private val handler = Handler(Looper.getMainLooper())
     private val pages = mutableListOf<EntryPage>()
@@ -184,17 +186,7 @@ class DictionaryActivity : Activity() {
         results.removeAllViews()
         resultsScroll.scrollTo(0, 0)
         if (text.isEmpty()) {
-            results.addView(column().apply {
-                background = shape(colors.tint, 16)
-                setPadding(dp(18), dp(16), dp(18), dp(16))
-                addView(eyebrow("OFFLINE DICTIONARY"))
-                addView(label("Look up a word", 22f, true).apply {
-                    setPadding(0, dp(5), 0, dp(4))
-                })
-                addView(label("Type or paste Chinese, or enter pinyin.", 15f).apply {
-                    setTextColor(colors.muted)
-                })
-            })
+            showHistory()
             return
         }
         results.addView(message("Searching…"))
@@ -219,8 +211,49 @@ class DictionaryActivity : Activity() {
         handler.postDelayed(task, delay)
     }
 
+    private fun showHistory() {
+        val words = history.words()
+        if (words.isEmpty()) {
+            results.addView(column().apply {
+                background = shape(colors.tint, 16)
+                setPadding(dp(18), dp(16), dp(18), dp(16))
+                addView(eyebrow("OFFLINE DICTIONARY"))
+                addView(label("Look up a word", 22f, true).apply {
+                    setPadding(0, dp(5), 0, dp(4))
+                })
+                addView(label("Type or paste Chinese, or enter pinyin.", 15f).apply {
+                    setTextColor(colors.muted)
+                })
+            })
+            return
+        }
+
+        results.addView(LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(sectionTitle("RECENT LOOKUPS").apply {
+                setPadding(0, 0, 0, 0)
+            }, weightWidth())
+            addView(control("Clear history") {
+                AlertDialog.Builder(this@DictionaryActivity)
+                    .setTitle("Clear lookup history?")
+                    .setMessage("This removes the recent words saved on this device.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Clear") { _, _ ->
+                        history.clear()
+                        scheduleSearch(0)
+                    }
+                    .show()
+            })
+        })
+        words.forEach { word ->
+            results.addView(row(word, "", "") { openEntry(word) })
+            results.addView(divider())
+        }
+    }
+
     private fun openEntry(word: String) {
         hideKeyboard()
+        history.record(word)
         pages.add(EntryPage(word))
         showEntry()
     }
@@ -231,6 +264,7 @@ class DictionaryActivity : Activity() {
         if (pages.isEmpty()) {
             if (root.childCount > 1) root.removeViewAt(1)
             searchScreen.visibility = View.VISIBLE
+            if (query.text.isBlank()) scheduleSearch(0)
         } else showEntry()
     }
 
@@ -484,7 +518,7 @@ class DictionaryActivity : Activity() {
                         setTextColor(colors.accent)
                     }, weightWidth())
                 })
-                addView(label(detail, 15f).apply {
+                if (detail.isNotBlank()) addView(label(detail, 15f).apply {
                     setTextColor(colors.muted)
                     maxLines = 2
                     ellipsize = android.text.TextUtils.TruncateAt.END

@@ -48,6 +48,12 @@ screen reader. Type or paste traditional or simplified Chinese, or search
 by pinyin. Exact headwords appear before words that start with your query.
 Results show pronunciation and a definition preview.
 
+Clear the search field to see your recent lookups. DianDu keeps up to 100
+entries on this device, newest first. Tap a word to reopen it, or use
+**Clear history** to remove the list. History includes entries opened from
+search, CHARS, or the reader's **Open in dictionary** action. It does not
+record typed queries or words previewed in the reader overlay.
+
 Tap a result to open its entry:
 
 - **DICT** shows pronunciations and full definitions.
@@ -99,7 +105,7 @@ auto-provisions a compiler toolchain if needed.
   that changes by itself is picked up automatically by the auto-rescan.
 - Word segmentation is greedy longest-match against the dictionary, which is
   occasionally wrong at word boundaries.
-- No flashcards/history yet.
+- No flashcards yet.
 
 ## License
 
