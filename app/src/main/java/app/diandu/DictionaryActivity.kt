@@ -198,10 +198,13 @@ class DictionaryActivity : Activity() {
                     if (result.words.isNotEmpty()) {
                         results.addView(sectionTitle(if (result.isSentence) "WORDS IN SENTENCE" else "RESULTS"))
                     }
-                    result.words.forEach { (word, entry) ->
-                        val action = entry?.let { { openEntry(displayWord(it)) } }
-                        results.addView(row(word, entry?.let(::reading).orEmpty(),
-                            entry?.defs?.firstOrNull() ?: "No dictionary entry", action))
+                    result.words.forEach { word ->
+                        results.addView(if (result.isSentence) sentenceRow(word) else {
+                            val entry = word.entries.first()
+                            row(word.text, reading(entry), entry.defs.firstOrNull().orEmpty()) {
+                                openEntry(displayWord(entry))
+                            }
+                        })
                         results.addView(divider())
                     }
                     if (result.words.isEmpty()) results.addView(message("No matching words"))
@@ -343,7 +346,7 @@ class DictionaryActivity : Activity() {
 
         // Load both dictionary panels once per entry, independent of the selected tab.
         load({ dict ->
-            val entries = dict.lookup(page.word)
+            val entries = preferredReadings(dict.lookup(page.word))
             val chars = wordCharacters(page.word).map { it to dict.lookup(it) }
             entries to chars
         }) { outcome ->
@@ -444,7 +447,8 @@ class DictionaryActivity : Activity() {
     }
 
     private fun displayWord(entry: DictEntry) = if (Prefs.traditional(this)) entry.trad else entry.simp
-    private fun reading(entry: DictEntry) = Prefs.renderPhonetic(this, entry.pinyin).joinToString(" ") { it.text }
+    private fun reading(entry: DictEntry) = reading(entry.pinyin)
+    private fun reading(pinyin: String) = Prefs.renderPhonetic(this, pinyin).joinToString(" ") { it.text }
     private fun hideKeyboard() {
         (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(query.windowToken, 0)
         query.clearFocus()
@@ -506,25 +510,52 @@ class DictionaryActivity : Activity() {
         }
 
     private fun row(word: String, pronunciation: String, detail: String, action: (() -> Unit)?) =
+        resultRow(action) {
+            addView(LinearLayout(this@DictionaryActivity).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(label(word, 25f, true), LinearLayout.LayoutParams(-2, -2).apply {
+                    marginEnd = dp(10)
+                })
+                if (pronunciation.isNotBlank()) addView(label(pronunciation, 14f).apply {
+                    setTextColor(colors.accent)
+                }, weightWidth())
+            })
+            if (detail.isNotBlank()) addView(previewGloss(detail))
+        }
+
+    private fun sentenceRow(word: SentenceWord): View {
+        if (word.entries.isEmpty()) return row(word.text, "", "No dictionary entry", null)
+        val readings = readingPreviews(word.entries)
+        val target = displayWord(preferredReadings(word.entries).first())
+        if (readings.size == 1) {
+            val preview = readings.single()
+            return row(word.text, reading(preview.pinyin), preview.glosses.joinToString("; ")) {
+                openEntry(target)
+            }
+        }
+        return resultRow({ openEntry(target) }) {
+            addView(label(word.text, 25f, true))
+            readings.forEach { preview ->
+                addView(label(reading(preview.pinyin), 14f, true).apply {
+                    setPadding(0, dp(5), 0, 0)
+                    setTextColor(colors.accent)
+                })
+                if (preview.glosses.isNotEmpty()) addView(previewGloss(preview.glosses.joinToString("; ")))
+            }
+        }
+    }
+
+    private fun previewGloss(value: String) = label(value, 15f).apply {
+        setTextColor(colors.muted)
+        maxLines = 2
+        ellipsize = android.text.TextUtils.TruncateAt.END
+    }
+
+    private fun resultRow(action: (() -> Unit)?, content: LinearLayout.() -> Unit) =
         LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(6), dp(11), dp(6), dp(11))
-            addView(column().apply {
-                addView(LinearLayout(this@DictionaryActivity).apply {
-                    gravity = Gravity.CENTER_VERTICAL
-                    addView(label(word, 25f, true), LinearLayout.LayoutParams(-2, -2).apply {
-                        marginEnd = dp(10)
-                    })
-                    if (pronunciation.isNotBlank()) addView(label(pronunciation, 14f).apply {
-                        setTextColor(colors.accent)
-                    }, weightWidth())
-                })
-                if (detail.isNotBlank()) addView(label(detail, 15f).apply {
-                    setTextColor(colors.muted)
-                    maxLines = 2
-                    ellipsize = android.text.TextUtils.TruncateAt.END
-                })
-            }, weightWidth())
+            addView(column().apply(content), weightWidth())
             if (action != null) {
                 addView(label("›", 22f).apply {
                     setPadding(dp(8), 0, dp(2), 0)

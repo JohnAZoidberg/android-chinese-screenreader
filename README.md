@@ -48,7 +48,9 @@ screen reader. Type or paste traditional or simplified Chinese, or search
 by pinyin. Exact headwords appear before words that start with your query.
 Results show pronunciation and a definition preview. Paste a Chinese
 sentence into the same field to see its words in order when the text is not
-a headword or prefix. Tap a recognized word to open its entry. Punctuation,
+a headword or prefix. Each word groups its dictionary pronunciations, with
+short glosses and ordinary meanings ahead of entries that only list a surname
+or variant form. Tap a word to see its full definitions. Punctuation,
 spaces, and non-Chinese text are skipped. Word boundaries are estimated
 from the dictionary, so some splits may be imperfect.
 

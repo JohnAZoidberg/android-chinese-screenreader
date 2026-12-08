@@ -93,11 +93,11 @@ class Dictionary private constructor(private val db: SQLiteDatabase) {
         val direct = search(text, traditional)
         if (direct.isNotEmpty()) {
             return SearchResult(false, direct.map {
-                SentenceWord(if (traditional) it.trad else it.simp, it)
+                SentenceWord(if (traditional) it.trad else it.simp, listOf(it))
             })
         }
-        val words = sentenceWords(text, SEG_MAX_LEN) { lookup(it).firstOrNull() }
-        return if (words.size > 1 || words.singleOrNull()?.entry != null) SearchResult(true, words)
+        val words = sentenceWords(text, SEG_MAX_LEN, ::lookup)
+        return if (words.size > 1 || words.singleOrNull()?.entries?.isNotEmpty() == true) SearchResult(true, words)
         else SearchResult(false, emptyList())
     }
 
