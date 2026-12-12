@@ -36,9 +36,12 @@ class DictionaryActivity : Activity() {
         val accent: Int, val tint: Int, val rule: Int
     )
 
-    private val colors by lazy {
-        val dark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
+    private val dark by lazy {
+        resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
             Configuration.UI_MODE_NIGHT_YES
+    }
+
+    private val colors by lazy {
         if (dark) Palette(0xff141c1a.toInt(), 0xff1d2925.toInt(), 0xffecf3ec.toInt(),
             0xffaabbb2.toInt(), 0xff91d7b6.toInt(), 0xff243d33.toInt(), 0xff32443d.toInt())
         else Palette(0xfffaf8f2.toInt(), 0xfffffdf8.toInt(), 0xff192924.toInt(),
@@ -203,7 +206,7 @@ class DictionaryActivity : Activity() {
                     result.words.forEach { word ->
                         results.addView(if (result.isSentence) sentenceRow(word) else {
                             val entry = word.entries.first()
-                            row(word.text, reading(entry), entry.defs.firstOrNull().orEmpty()) {
+                            row(toned(word.text, entry.pinyin), reading(entry), entry.defs.firstOrNull().orEmpty()) {
                                 openEntry(displayWord(entry))
                             }
                         })
@@ -291,10 +294,11 @@ class DictionaryActivity : Activity() {
             addView(control("‹", 28f) { popEntry() }.apply { contentDescription = "Back" })
             addView(eyebrow("DICTIONARY"))
         })
-        screen.addView(label(page.word, 46f, true).apply {
+        val headword = label(page.word, 46f, true).apply {
             setPadding(dp(22), 0, dp(22), 0)
             maxLines = 2
-        })
+        }
+        screen.addView(headword)
         val pronunciation = label("", 17f).apply {
             setTextColor(colors.accent)
             setPadding(dp(22), 0, dp(22), dp(12))
@@ -356,6 +360,7 @@ class DictionaryActivity : Activity() {
             definitions.removeAllViews()
             characters.removeAllViews()
             outcome.fold(onSuccess = { (entries, chars) ->
+                headword.text = toned(page.word, entries.firstOrNull()?.pinyin)
                 val readings = entries.map { reading(it) }.distinct()
                 if (readings.isNotEmpty()) {
                     pronunciation.text = readings.joinToString("  /  ")
@@ -371,7 +376,7 @@ class DictionaryActivity : Activity() {
                 characters.addView(sectionTitle("CHARACTERS"))
                 chars.forEach { (char, matches) ->
                     val first = matches.firstOrNull()
-                    characters.addView(row(char, first?.let(::reading).orEmpty(),
+                    characters.addView(row(toned(char, first?.pinyin), first?.let(::reading).orEmpty(),
                         first?.defs?.firstOrNull() ?: "No standalone definition",
                         if (char != page.word) { { openEntry(char) } } else null))
                     characters.addView(divider())
@@ -453,6 +458,7 @@ class DictionaryActivity : Activity() {
 
     private fun displayWord(entry: DictEntry) = if (Prefs.traditional(this)) entry.trad else entry.simp
     private fun reading(entry: DictEntry) = reading(entry.pinyin)
+    private fun toned(word: String, pinyin: String?) = ToneColors.colorize(word, pinyin, dark, colors.ink)
     private fun reading(pinyin: String) = Prefs.renderPhonetic(this, pinyin).joinToString(" ") { it.text }
     private fun hideKeyboard() {
         (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(query.windowToken, 0)
@@ -472,7 +478,7 @@ class DictionaryActivity : Activity() {
     private fun ripple(radius: Int = 12) = RippleDrawable(
         ColorStateList.valueOf(colors.tint), null, shape(0xffffffff.toInt(), radius))
 
-    private fun label(value: String, size: Float, bold: Boolean = false) = TextView(this).apply {
+    private fun label(value: CharSequence, size: Float, bold: Boolean = false) = TextView(this).apply {
         text = value
         textSize = size
         setTextColor(colors.ink)
@@ -514,7 +520,7 @@ class DictionaryActivity : Activity() {
             setOnClickListener { action() }
         }
 
-    private fun row(word: String, pronunciation: String, detail: String, action: (() -> Unit)?) =
+    private fun row(word: CharSequence, pronunciation: String, detail: String, action: (() -> Unit)?) =
         resultRow(action) {
             addView(LinearLayout(this@DictionaryActivity).apply {
                 gravity = Gravity.CENTER_VERTICAL
@@ -534,12 +540,12 @@ class DictionaryActivity : Activity() {
         val target = displayWord(preferredReadings(word.entries).first())
         if (readings.size == 1) {
             val preview = readings.single()
-            return row(word.text, reading(preview.pinyin), preview.glosses.joinToString("; ")) {
+            return row(toned(word.text, preview.pinyin), reading(preview.pinyin), preview.glosses.joinToString("; ")) {
                 openEntry(target)
             }
         }
         return resultRow({ openEntry(target) }) {
-            addView(label(word.text, 25f, true))
+            addView(label(toned(word.text, readings.first().pinyin), 25f, true))
             readings.forEach { preview ->
                 addView(label(reading(preview.pinyin), 14f, true).apply {
                     setPadding(0, dp(5), 0, 0)

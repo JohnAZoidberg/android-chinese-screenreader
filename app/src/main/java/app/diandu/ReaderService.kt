@@ -763,14 +763,7 @@ class ReaderService : AccessibilityService() {
     private fun preferredEntry(entries: List<DictEntry>): DictEntry? =
         entries.sortedWith(ENTRY_PREFERENCE).firstOrNull()
 
-    private fun toneColor(tone: Int): Int = when (tone) {
-        1 -> 0xFFEF5350.toInt() // red
-        2 -> 0xFF66BB6A.toInt() // green
-        3 -> 0xFF42A5F5.toInt() // blue
-        4 -> 0xFFBA68C8.toInt() // purple
-        5 -> 0xFFB0BEC5.toInt() // neutral gray
-        else -> Color.WHITE
-    }
+    private fun toneColor(tone: Int): Int = ToneColors.color(tone, dark = true, fallback = Color.WHITE)
 
     // ---------------------------------------------------------------- helpers
 

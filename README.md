@@ -46,6 +46,10 @@ accessibility APIs (no OCR, no screenshots) and is never stored or transmitted.
 Open DianDu to search the bundled offline dictionary without enabling the
 screen reader. Type or paste traditional or simplified Chinese, or search
 by pinyin. Exact headwords appear before words that start with your query.
+Headwords in results, the entry header, and CHARS are colored by tone, one
+color per character, using the same colors as the reader (the first listed
+pronunciation decides when a word has several). Recent lookups are not
+colored.
 Results show pronunciation and a definition preview. Paste a Chinese
 sentence into the same field to see its words in order when the text is not
 a headword or prefix. Each word groups its dictionary pronunciations, with
