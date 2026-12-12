@@ -69,8 +69,9 @@ Tap a result to open its entry:
 - **CHARS** lists the individual characters in word order. Tap one to open
   its own dictionary entry. Back returns to the original word's CHARS tab.
 - **GLYPHS** displays each character as large as the screen allows in the
-  handwritten-style Iansui font, with Android's font as a fallback. Swipe
-  up to see the next character below it. This is a glyph viewer, not a
+  handwritten-style Iansui font, with Android's font as a fallback. Each
+  character fills its own page: swipe up or down to snap to the next or
+  previous character. This is a glyph viewer, not a
   stroke-order animation.
 
 Swipe left or right below the tabs to move between DICT, CHARS, and GLYPHS,

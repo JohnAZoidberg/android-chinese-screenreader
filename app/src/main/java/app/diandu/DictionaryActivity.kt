@@ -17,6 +17,7 @@ import android.text.Editable
 import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
 import android.view.inputmethod.InputMethodManager
@@ -435,9 +436,41 @@ class DictionaryActivity : Activity() {
                 }, weightHeight().apply { topMargin = dp(8) })
             })
         }
+        // Pages one character at a time: a swipe or fling moves at most one glyph
+        // and always settles with a whole glyph filling the viewport.
         val scroll = object : ScrollView(this) {
             private var viewportWidth = 0
             private var viewportHeight = 0
+            private var startPage = 0
+            private var flung = false
+
+            private fun pageAt(y: Int) = if (height > 0) Math.round(y.toFloat() / height) else 0
+            private fun snapTo(page: Int) =
+                smoothScrollTo(0, page.coerceIn(0, chars.size - 1) * height)
+
+            override fun onTouchEvent(event: MotionEvent): Boolean {
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> startPage = pageAt(scrollY)
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        flung = false
+                        val handled = super.onTouchEvent(event)
+                        if (!flung) snapTo(pageAt(scrollY).coerceIn(startPage - 1, startPage + 1))
+                        return handled
+                    }
+                }
+                return super.onTouchEvent(event)
+            }
+
+            override fun fling(velocityY: Int) {
+                flung = true
+                snapTo(startPage + if (velocityY > 0) 1 else -1)
+            }
+
+            override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+                super.onSizeChanged(w, h, oldw, oldh)
+                val page = if (oldh > 0) Math.round(scrollY.toFloat() / oldh) else 0
+                post { scrollTo(0, page * h) }
+            }
 
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
                 val w = MeasureSpec.getSize(widthMeasureSpec)
