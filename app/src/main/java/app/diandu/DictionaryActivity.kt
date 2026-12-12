@@ -254,9 +254,19 @@ class DictionaryActivity : Activity() {
                     .show()
             })
         })
-        words.forEach { word ->
-            results.addView(row(word, "", "") { openEntry(word) })
+        val headwords = words.map { word ->
+            val view = row(word, "", "") { openEntry(word) }
+            results.addView(view)
             results.addView(divider())
+            view.findViewWithTag<TextView>(HEADWORD_TAG)
+        }
+        // History stores only the words; look up their tones in the background.
+        val version = searchVersion
+        load({ dict -> words.map { preferredReadings(dict.lookup(it)).firstOrNull()?.pinyin } }) { outcome ->
+            if (version != searchVersion) return@load
+            outcome.getOrNull()?.forEachIndexed { i, pinyin ->
+                headwords[i]?.text = toned(words[i], pinyin)
+            }
         }
     }
 
@@ -525,7 +535,7 @@ class DictionaryActivity : Activity() {
         resultRow(action) {
             addView(LinearLayout(this@DictionaryActivity).apply {
                 gravity = Gravity.CENTER_VERTICAL
-                addView(label(word, 25f, true), LinearLayout.LayoutParams(-2, -2).apply {
+                addView(label(word, 25f, true).apply { tag = HEADWORD_TAG }, LinearLayout.LayoutParams(-2, -2).apply {
                     marginEnd = dp(10)
                 })
                 if (pronunciation.isNotBlank()) addView(label(pronunciation, 14f).apply {
@@ -624,5 +634,6 @@ class DictionaryActivity : Activity() {
         internal var onVisibilityChanged: (() -> Unit)? = null
 
         const val EXTRA_WORD = "app.diandu.WORD"
+        private const val HEADWORD_TAG = "headword"
     }
 }
