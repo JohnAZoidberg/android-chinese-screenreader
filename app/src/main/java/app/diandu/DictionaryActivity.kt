@@ -255,18 +255,24 @@ class DictionaryActivity : Activity() {
                     .show()
             })
         })
-        val headwords = words.map { word ->
-            val view = row(word, "", "") { openEntry(word) }
-            results.addView(view)
-            results.addView(divider())
-            view.findViewWithTag<TextView>(HEADWORD_TAG)
+        val rows = words.map { word ->
+            row(word, "", "") { openEntry(word) }.also {
+                results.addView(it)
+                results.addView(divider())
+            }
         }
-        // History stores only the words; look up their tones in the background.
+        // History stores only the words; fill in pronunciation, tone colors
+        // and gloss like a search result once the lookups finish.
         val version = searchVersion
-        load({ dict -> words.map { preferredReadings(dict.lookup(it)).firstOrNull()?.pinyin } }) { outcome ->
+        load({ dict -> words.map { preferredReadings(dict.lookup(it)).firstOrNull() } }) { outcome ->
             if (version != searchVersion) return@load
-            outcome.getOrNull()?.forEachIndexed { i, pinyin ->
-                headwords[i]?.text = toned(words[i], pinyin)
+            outcome.getOrNull()?.forEachIndexed { i, entry ->
+                if (entry == null) return@forEachIndexed
+                val word = words[i]
+                val index = results.indexOfChild(rows[i])
+                results.removeViewAt(index)
+                results.addView(row(toned(word, entry.pinyin), reading(entry),
+                    entry.defs.firstOrNull().orEmpty()) { openEntry(word) }, index)
             }
         }
     }
@@ -568,7 +574,7 @@ class DictionaryActivity : Activity() {
         resultRow(action) {
             addView(LinearLayout(this@DictionaryActivity).apply {
                 gravity = Gravity.CENTER_VERTICAL
-                addView(label(word, 25f, true).apply { tag = HEADWORD_TAG }, LinearLayout.LayoutParams(-2, -2).apply {
+                addView(label(word, 25f, true), LinearLayout.LayoutParams(-2, -2).apply {
                     marginEnd = dp(10)
                 })
                 if (pronunciation.isNotBlank()) addView(label(pronunciation, 14f).apply {
@@ -667,6 +673,5 @@ class DictionaryActivity : Activity() {
         internal var onVisibilityChanged: (() -> Unit)? = null
 
         const val EXTRA_WORD = "app.diandu.WORD"
-        private const val HEADWORD_TAG = "headword"
     }
 }

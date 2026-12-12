@@ -58,7 +58,8 @@ spaces, and non-Chinese text are skipped. Word boundaries are estimated
 from the dictionary, so some splits may be imperfect.
 
 Clear the search field to see your recent lookups. DianDu keeps up to 100
-entries on this device, newest first. Tap a word to reopen it, or use
+entries on this device, newest first, shown like search results with
+pronunciation and a definition preview. Tap a word to reopen it, or use
 **Clear history** to remove the list. History includes entries opened from
 search, CHARS, or the reader's **Open in dictionary** action. It does not
 record typed queries or words previewed in the reader overlay.
