@@ -307,16 +307,17 @@ class DictionaryActivity : Activity() {
         }
         screen.addView(pronunciation)
         val tabs = LinearLayout(this).apply { setPadding(dp(16), 0, dp(16), 0) }
-        val body = FrameLayout(this)
+        lateinit var selectTab: (Int, Boolean) -> Unit
+        val body = SwipeTabs(this) { selectTab(it, true) }
         val buttons = mutableListOf<TextView>()
         val indicators = mutableListOf<View>()
         val panels = List(3) { column().also { body.addView(it, FrameLayout.LayoutParams(-1, -1)) } }
 
-        fun selectTab(index: Int) {
+        selectTab = { index, animate ->
             page.tab = index
+            body.show(index, animate)
             for (i in panels.indices) {
                 val active = i == index
-                panels[i].visibility = if (active) View.VISIBLE else View.INVISIBLE
                 buttons[i].isSelected = active
                 buttons[i].setTextColor(if (active) colors.accent else colors.muted)
                 indicators[i].visibility = if (active) View.VISIBLE else View.INVISIBLE
@@ -325,7 +326,7 @@ class DictionaryActivity : Activity() {
 
         listOf("DICT", "CHARS", "GLYPHS").forEachIndexed { i, title ->
             tabs.addView(FrameLayout(this).apply {
-                val button = control(title) { selectTab(i) }.apply { letterSpacing = 0.09f }
+                val button = control(title) { selectTab(i, true) }.apply { letterSpacing = 0.09f }
                 val indicator = View(this@DictionaryActivity).apply {
                     background = shape(colors.accent, 2)
                 }
@@ -338,7 +339,7 @@ class DictionaryActivity : Activity() {
             }, weightWidth())
         }
 
-        // Keep the header and each scroll view attached when changing tabs.
+        // Keep the header and each scroll view attached when changing or swiping tabs.
         screen.addView(tabs)
         screen.addView(divider())
         screen.addView(body, weightHeight())
@@ -347,7 +348,7 @@ class DictionaryActivity : Activity() {
         definitions.addView(message("Loading…"))
         characters.addView(message("Loading…"))
         showGlyphs(panels[2], page.word)
-        selectTab(page.tab)
+        selectTab(page.tab, false)
         root.addView(screen, weightHeight())
 
         // Load both dictionary panels once per entry, independent of the selected tab.

@@ -74,6 +74,9 @@ Tap a result to open its entry:
   up to see the next character below it. This is a glyph viewer, not a
   stroke-order animation.
 
+Swipe left or right below the tabs to move between DICT, CHARS, and GLYPHS,
+or tap a tab name to jump straight to it.
+
 The word and pronunciation stay in place when you switch tabs, and each
 tab keeps its scroll position while the entry is open.
 
