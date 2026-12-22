@@ -5,7 +5,7 @@ An open-source Android **tap-to-define screen reader for Chinese**, inspired by
 
 A floating 讀 button hovers over your other apps. Tap it to enter **reading
 mode**: tap any Chinese character on screen and DianDu highlights the word it
-belongs to and shows its pronunciation (tone-colored) and English definitions.
+belongs to and shows its pronunciation (tone-colored) and definitions in English, German, or both.
 The arrow buttons (◀ and ▶) move word by word. Use ⊖ or ⊕ to remove or add
 one character at the right edge of the selection.
 
@@ -31,7 +31,7 @@ accessibility APIs (no OCR, no screenshots) and is never stored or transmitted.
   [`EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY`](https://developer.android.com/reference/android/view/accessibility/AccessibilityNodeInfo#EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY)
   (API 26+). This is how a tap maps to an exact character without OCR.
 - The tapped character is expanded to a word by longest-match segmentation
-  against **[CC-CEDICT](https://cc-cedict.org/)** (124k+ English entries) or
+  against **[CC-CEDICT](https://cc-cedict.org/)** (124k+ English entries) and/or
   **[HanDeDict](https://handedict.zydeo.net/)** (160k+ German entries),
   selectable in settings. Both are bundled gzipped; each is built into its
   own SQLite database the first time that language is enabled. English
@@ -42,6 +42,12 @@ accessibility APIs (no OCR, no screenshots) and is never stored or transmitted.
   (1 red, 2 green, 3 blue, 4 purple, 5 gray).
 
 ## Dictionary
+
+In settings, choose **Definitions → Both** to see **EN** and **DE** entries
+together in the dictionary and reading overlay. Each dictionary lists its own
+pronunciations and meanings. If only one has the word, you’ll see just that
+language. Search previews favor English when both sources match. English is
+the default. Choose **Deutsch** for German with English fallback.
 
 Open DianDu to search the bundled offline dictionary without enabling the
 screen reader. Type or paste traditional or simplified Chinese, or search

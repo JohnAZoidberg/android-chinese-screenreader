@@ -765,7 +765,7 @@ class DictionaryActivity : Activity() {
     private fun definition(entry: DictEntry) = column().apply {
         background = shape(colors.surface, 14, colors.rule)
         setPadding(dp(14), dp(11), dp(14), dp(10))
-        addView(label(reading(entry), 15f, true).apply {
+        addView(label(listOfNotNull(entry.language, reading(entry)).joinToString("  "), 15f, true).apply {
             setTextColor(colors.accent)
             setPadding(0, 0, 0, dp(7))
         })

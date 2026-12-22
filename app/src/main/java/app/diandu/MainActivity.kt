@@ -97,12 +97,22 @@ class MainActivity : Activity() {
         root.addView(prefRow(getString(R.string.pref_script),
             getString(R.string.pref_trad), getString(R.string.pref_simp),
             Prefs.traditional(this)) { Prefs.setTraditional(this, it) }, lp(dp(4)))
-        root.addView(prefRow(getString(R.string.pref_deflang),
-            getString(R.string.pref_lang_en), getString(R.string.pref_lang_de),
-            Prefs.defLang(this) == Dictionary.LANG_EN) { en ->
-            Prefs.setDefLang(this,
-                if (en) Dictionary.LANG_EN else Dictionary.LANG_DE)
-            ensureDictionary()
+        root.addView(TextView(this).apply { text = getString(R.string.pref_deflang) }, lp(dp(12)))
+        val languages = listOf(Dictionary.LANG_EN, Dictionary.LANG_DE, Dictionary.LANG_BOTH)
+        root.addView(RadioGroup(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            listOf(R.string.pref_lang_en, R.string.pref_lang_de, R.string.pref_lang_both)
+                .forEachIndexed { index, title ->
+                    addView(RadioButton(context).apply {
+                        id = View.generateViewId()
+                        setText(title)
+                        isChecked = languages[index] == Prefs.defLang(context)
+                    })
+                }
+            setOnCheckedChangeListener { group, id ->
+                Prefs.setDefLang(context, languages[group.indexOfChild(group.findViewById(id))])
+                ensureDictionary()
+            }
         }, lp(dp(4)))
         root.addView(Switch(this).apply {
             text = getString(R.string.pref_autorescan)

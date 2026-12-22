@@ -97,8 +97,7 @@ class ReaderService : AccessibilityService() {
     private fun loadDict(lang: String) {
         try {
             val d = Dictionary.activate(this, lang)
-            Log.i(TAG, "dictionary '$lang' ready: ${d.entryCount} entries" +
-                if (d.fallback != null) " (with English fallback)" else "")
+            Log.i(TAG, "dictionary '$lang' ready: ${d.entryCount} entries")
         } catch (t: Throwable) {
             Log.e(TAG, "dictionary '$lang' load failed", t)
         }
@@ -114,10 +113,6 @@ class ReaderService : AccessibilityService() {
         if (d != null) {
             if (lang == Dictionary.LANG_EN) {
                 Dictionary.releaseOthers(lang)
-            } else if (d.fallback == null) {
-                // English not open yet (or was closed): wire it back in.
-                val en = Dictionary.loaded(Dictionary.LANG_EN)
-                if (en != null) d.fallback = en else executor.execute { loadDict(lang) }
             }
             return d
         }
@@ -652,6 +647,7 @@ class ReaderService : AccessibilityService() {
                 sb.setSpan(StyleSpan(Typeface.BOLD), s, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 sb.setSpan(RelativeSizeSpan(1.15f), s, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
+            e.language?.let { sb.append(it).append("  ") }
             val pStart = sb.length
             for ((i, syl) in Prefs.renderPhonetic(this, e.pinyin).withIndex()) {
                 if (i > 0) sb.append(" ")
@@ -731,6 +727,7 @@ class ReaderService : AccessibilityService() {
                 val tone = Prefs.renderPhonetic(this, e.pinyin).firstOrNull()?.tone ?: 0
                 sb.setSpan(ForegroundColorSpan(toneColor(tone)), s, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 s = sb.length
+                e.language?.let { sb.append(" ").append(it) }
                 sb.append(" — ").append(e.defs.joinToString("; "))
                 sb.setSpan(ForegroundColorSpan(0xFFDDDDDD.toInt()), s, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }

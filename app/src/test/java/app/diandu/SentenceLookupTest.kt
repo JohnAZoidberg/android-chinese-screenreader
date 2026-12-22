@@ -5,6 +5,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SentenceLookupTest {
+    @Test fun bilingualLookupKeepsBothSourcesAndSingleLanguageMatches() {
+        val en = DictEntry("水", "水", "shui3", listOf("water"))
+        val de = en.copy(defs = listOf("Wasser"))
+        val both = bilingualEntries(listOf(en), listOf(de))
+        assertEquals(listOf(en.copy(language = "EN"), de.copy(language = "DE")), both)
+        assertEquals(both.takeLast(1), bilingualEntries(emptyList(), listOf(de)))
+        assertEquals(both.take(1), bilingualEntries(listOf(en), emptyList()))
+    }
+
     private val vocabulary = setOf("我", "喜歡", "喜", "學", "中文", "文", "桌子", "桌", "子")
 
     private fun split(text: String) = sentenceWords(text, 8) { word ->

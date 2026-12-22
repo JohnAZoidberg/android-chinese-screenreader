@@ -30,7 +30,7 @@ object Prefs {
     fun autoRescan(c: Context): Boolean = prefs(c).getBoolean(KEY_AUTO_RESCAN, true)
     fun setAutoRescan(c: Context, v: Boolean) = prefs(c).edit().putBoolean(KEY_AUTO_RESCAN, v).apply()
 
-    /** Definition language: Dictionary.LANG_EN or Dictionary.LANG_DE. */
+    /** Definition language: English, German or both. */
     fun defLang(c: Context): String = prefs(c).getString(KEY_DEF_LANG, Dictionary.LANG_EN)!!
     fun setDefLang(c: Context, v: String) = prefs(c).edit().putString(KEY_DEF_LANG, v).apply()
 

@@ -11,7 +11,11 @@ data class DictEntry(
     val simp: String,
     val pinyin: String,
     val defs: List<String>,
+    val language: String? = null,
 )
+
+internal fun bilingualEntries(english: List<DictEntry>, german: List<DictEntry>) =
+    english.map { it.copy(language = "EN") } + german.map { it.copy(language = "DE") }
 
 data class WordMatch(
     val word: String,
@@ -26,14 +30,14 @@ data class WordMatch(
  * built lazily from the bundled gzipped file the first time that language is
  * used — only the enabled dictionary ever costs build time or disk space.
  */
-class Dictionary private constructor(private val db: SQLiteDatabase) {
-
-    /** Consulted when this dictionary has no entry for a word (German falls
-     *  back to English). Affects lookup, segmentation, and breakdowns. */
-    @Volatile var fallback: Dictionary? = null
-
+class Dictionary private constructor(
+    private val db: SQLiteDatabase,
+    private val secondary: Dictionary? = null,
+    private val bilingual: Boolean = false,
+) {
     val entryCount: Long by lazy {
-        db.compileStatement("SELECT COUNT(*) FROM entries").simpleQueryForLong()
+        db.compileStatement("SELECT COUNT(*) FROM entries").simpleQueryForLong() +
+            if (bilingual) secondary!!.entryCount else 0L
     }
 
     fun lookup(word: String): List<DictEntry> {
@@ -46,7 +50,8 @@ class Dictionary private constructor(private val db: SQLiteDatabase) {
                 out.add(DictEntry(c.getString(0), c.getString(1), c.getString(2), c.getString(3).split('/')))
             }
         }
-        if (out.isEmpty()) fallback?.let { return it.lookup(word) }
+        if (bilingual) return bilingualEntries(out, secondary!!.lookup(word))
+        if (out.isEmpty()) secondary?.let { return it.lookup(word) }
         return out
     }
 
@@ -80,9 +85,9 @@ class Dictionary private constructor(private val db: SQLiteDatabase) {
                 }
             }
         }
-        val secondary = fallback?.search(text, traditional, limit).orEmpty()
+        val extra = secondary?.search(text, traditional, limit).orEmpty()
         fun word(e: DictEntry) = if (traditional) e.trad else e.simp
-        return (results.map { it.second } + secondary).distinctBy(::word)
+        return (results.map { it.second } + extra).distinctBy(::word)
             .sortedWith(compareBy<DictEntry> {
                 if (phonetic) pinyinSearchKey(it.pinyin) != key else it.trad != key && it.simp != key
             }.thenBy { word(it).length }.thenBy(::word))
@@ -126,6 +131,7 @@ class Dictionary private constructor(private val db: SQLiteDatabase) {
     companion object {
         const val LANG_EN = "en"
         const val LANG_DE = "de"
+        const val LANG_BOTH = "both"
 
         private const val SEG_MAX_LEN = 8
 
@@ -151,11 +157,18 @@ class Dictionary private constructor(private val db: SQLiteDatabase) {
         fun hasChinese(s: CharSequence): Boolean = s.any { isChinese(it) }
 
         fun isReady(context: Context, lang: String): Boolean =
-            context.getDatabasePath(SOURCES.getValue(lang).dbName).exists()
+            if (lang == LANG_BOTH) isReady(context, LANG_EN) && isReady(context, LANG_DE)
+            else context.getDatabasePath(SOURCES.getValue(lang).dbName).exists()
 
         /** The dictionary for [lang] if it is already open, without building. */
         @Synchronized
-        fun loaded(lang: String): Dictionary? = instances[lang]
+        fun loaded(lang: String): Dictionary? {
+            val en = instances[LANG_EN] ?: return null
+            if (lang == LANG_EN) return en
+            val de = instances[LANG_DE] ?: return null
+            return if (lang == LANG_BOTH) Dictionary(en.db, de, bilingual = true)
+            else Dictionary(de.db, en)
+        }
 
         /** Closes and drops every open dictionary except [keep], releasing
          *  its connection and page cache — only the enabled language stays. */
@@ -166,18 +179,13 @@ class Dictionary private constructor(private val db: SQLiteDatabase) {
             }
         }
 
-        /** Opens (building if needed) the dictionary for [lang] and settles
-         *  the fallback/unload policy: English stands alone and unloads
-         *  everything else; German keeps English open as its fallback. */
+        /** Compose views over the two cached databases without changing either source. */
+        @Synchronized
         fun activate(context: Context, lang: String, onProgress: ((Int) -> Unit)? = null): Dictionary {
-            val d = get(context, lang, onProgress)
-            if (lang == LANG_EN) {
-                d.fallback = null
-                releaseOthers(LANG_EN)
-            } else {
-                d.fallback = get(context, LANG_EN)
-            }
-            return d
+            get(context, LANG_EN, onProgress)
+            if (lang == LANG_EN) releaseOthers(LANG_EN)
+            else get(context, LANG_DE, onProgress)
+            return loaded(lang)!!
         }
 
         /**
@@ -185,7 +193,7 @@ class Dictionary private constructor(private val db: SQLiteDatabase) {
          * bundled file if needed. Call from a background thread on first run.
          */
         @Synchronized
-        fun get(context: Context, lang: String, onProgress: ((Int) -> Unit)? = null): Dictionary {
+        private fun get(context: Context, lang: String, onProgress: ((Int) -> Unit)? = null): Dictionary {
             instances[lang]?.let { return it }
             val source = SOURCES.getValue(lang)
             val appContext = context.applicationContext
