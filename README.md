@@ -74,12 +74,14 @@ Tap a result to open its entry:
   character fills its own page: swipe up or down to snap to the next or
   previous character. This is a glyph viewer, not a
   stroke-order animation.
+- **WRITE** keeps the word small above a square practice grid. Draw with
+  your finger or stylus. Tap **Undo** to remove the last stroke or **Clear**
+  to start again. Writing is freehand and ungraded. It stays while you
+  switch tabs but is lost when you leave the entry or rotate the device.
 
-Swipe left or right below the tabs to move between DICT, CHARS, and GLYPHS,
-or tap a tab name to jump straight to it.
-
-The word and pronunciation stay in place when you switch tabs, and each
-tab keeps its scroll position while the entry is open.
+Tap a tab or swipe horizontally below the tabs to switch views. On WRITE,
+swipes inside the grid draw strokes. Tap GLYPHS to check the reference
+and WRITE to return to your drawing. Each scrolling tab keeps its position.
 
 The dictionary follows your script, pronunciation, and definition-language
 settings. Open settings from the dictionary screen, or tap **Open in

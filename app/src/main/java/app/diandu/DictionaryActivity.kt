@@ -328,10 +328,12 @@ class DictionaryActivity : Activity() {
         val body = SwipeTabs(this) { selectTab(it, true) }
         val buttons = mutableListOf<TextView>()
         val indicators = mutableListOf<View>()
-        val panels = List(3) { column().also { body.addView(it, FrameLayout.LayoutParams(-1, -1)) } }
+        val titles = listOf("DICT", "CHARS", "GLYPHS", "WRITE")
+        val panels = List(titles.size) { column().also { body.addView(it, FrameLayout.LayoutParams(-1, -1)) } }
 
         selectTab = { index, animate ->
             page.tab = index
+            headword.textSize = if (index == titles.lastIndex) 28f else 46f
             body.show(index, animate)
             for (i in panels.indices) {
                 val active = i == index
@@ -341,9 +343,11 @@ class DictionaryActivity : Activity() {
             }
         }
 
-        listOf("DICT", "CHARS", "GLYPHS").forEachIndexed { i, title ->
+        titles.forEachIndexed { i, title ->
             tabs.addView(FrameLayout(this).apply {
-                val button = control(title) { selectTab(i, true) }.apply { letterSpacing = 0.09f }
+                val button = control(title, 12f) { selectTab(i, true) }.apply {
+                    setPadding(0, 0, 0, 0)
+                }
                 val indicator = View(this@DictionaryActivity).apply {
                     background = shape(colors.accent, 2)
                 }
@@ -365,6 +369,15 @@ class DictionaryActivity : Activity() {
         definitions.addView(message("Loading…"))
         characters.addView(message("Loading…"))
         showGlyphs(panels[2], page.word)
+        val pad = WritingPad(this, colors.ink, colors.rule, colors.surface)
+        panels.last().apply {
+            setPadding(dp(16), dp(12), dp(16), dp(8))
+            addView(pad, weightHeight())
+            addView(LinearLayout(this@DictionaryActivity).apply {
+                addView(control("Undo") { pad.undo() }, weightWidth())
+                addView(control("Clear") { pad.clear() }, weightWidth())
+            })
+        }
         selectTab(page.tab, false)
         root.addView(screen, weightHeight())
 
