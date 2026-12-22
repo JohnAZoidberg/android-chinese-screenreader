@@ -52,6 +52,13 @@ the default. Choose **Deutsch** for German with English fallback.
 Open DianDu to search the bundled offline dictionary without enabling the
 screen reader. Type or paste traditional or simplified Chinese, or search
 by pinyin. Exact headwords appear before words that start with your query.
+In **Deutsch** or **Both**, enter a German word of at least two letters, such as `Wasser`, `Hund`, or
+`schön` to find Chinese translations. Search matches whole words in German
+meanings, skips usage examples, ignores case, and treats ß and ss alike.
+Use umlauts where applicable. Exact pinyin matches come first, then German
+matches, then pinyin prefixes. The first time you enable German after this
+update, DianDu rebuilds the German dictionary and its search index offline.
+
 Headwords in search results, recent lookups, the entry header, and CHARS
 are colored by tone, one color per character, using the same colors as the
 reader (the first listed pronunciation decides when a word has several).

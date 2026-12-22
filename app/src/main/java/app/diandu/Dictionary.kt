@@ -94,8 +94,33 @@ class Dictionary private constructor(
             .take(limit)
     }
 
+    private fun searchGerman(key: String, traditional: Boolean): List<DictEntry> {
+        val word = if (traditional) "trad" else "simp"
+        return db.rawQuery(
+            """SELECT trad, simp, pinyin, gloss, MIN(rank) AS best
+               FROM terms JOIN entries ON entries.rowid = terms.entry
+               WHERE term = ? GROUP BY $word
+               ORDER BY best, length($word), $word LIMIT 60""", arrayOf(key)
+        ).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) {
+                    add(DictEntry(cursor.getString(0), cursor.getString(1), cursor.getString(2),
+                        listOf(cursor.getString(3))))
+                }
+            }
+        }
+    }
+
     internal fun searchInput(text: String, traditional: Boolean): SearchResult {
-        val direct = search(text, traditional)
+        val matches = search(text, traditional)
+        val german = if (bilingual) secondary else if (secondary != null) this else null
+        val translations = if (german != null && text.length >= 2 && text.all { it.isLetter() && it.code < 256 })
+            german.searchGerman(germanKey(text), traditional) else emptyList()
+        val direct = if (translations.isEmpty()) matches else {
+            val key = pinyinSearchKey(text)
+            val (exact, prefixes) = matches.partition { pinyinSearchKey(it.pinyin) == key }
+            (exact + translations + prefixes).distinctBy { if (traditional) it.trad else it.simp }.take(60)
+        }
         if (direct.isNotEmpty()) {
             return SearchResult(false, direct.map {
                 SentenceWord(if (traditional) it.trad else it.simp, listOf(it))
@@ -138,7 +163,7 @@ class Dictionary private constructor(
         private val SOURCES = mapOf(
             // v2 includes the normalized pinyin search index.
             LANG_EN to Source("cedict.dat", "cedict-v2.db", 3_970_000L),
-            LANG_DE to Source("handedict.dat", "handedict-v2.db", 6_141_000L),
+            LANG_DE to Source("handedict.dat", "handedict-v3.db", 6_141_000L),
         )
 
         private val LINE_RE = Regex("""^(\S+) (\S+) \[([^\]]*)\] /(.+)/\s*$""")
@@ -206,7 +231,8 @@ class Dictionary private constructor(
                 try {
                     build(appContext, db, source, onProgress)
                     db.close()
-                    tmp.renameTo(dbFile)
+                    check(tmp.renameTo(dbFile))
+                    if (lang == LANG_DE) appContext.deleteDatabase("handedict-v2.db")
                 } catch (t: Throwable) {
                     db.close()
                     tmp.delete()
@@ -228,6 +254,10 @@ class Dictionary private constructor(
             }
             val reader = BufferedReader(InputStreamReader(GZIPInputStream(counting), Charsets.UTF_8))
             val stmt = db.compileStatement("INSERT INTO entries VALUES (?, ?, ?, ?, ?)")
+            val termInsert = if (source == SOURCES[LANG_DE]) {
+                db.execSQL("CREATE TABLE terms(term TEXT, entry INTEGER, rank INTEGER, gloss TEXT)")
+                db.compileStatement("INSERT INTO terms VALUES (?, ?, ?, ?)")
+            } else null
             db.beginTransaction()
             try {
                 var line: String?
@@ -241,7 +271,16 @@ class Dictionary private constructor(
                     stmt.bindString(3, m.groupValues[3])
                     stmt.bindString(4, m.groupValues[4])
                     stmt.bindString(5, pinyinSearchKey(m.groupValues[3]))
-                    stmt.executeInsert()
+                    val id = stmt.executeInsert()
+                    if (termInsert != null) {
+                        for ((term, hit) in germanTerms(m.groupValues[4])) {
+                            termInsert.bindString(1, term)
+                            termInsert.bindLong(2, id)
+                            termInsert.bindLong(3, hit.first.toLong())
+                            termInsert.bindString(4, hit.second)
+                            termInsert.executeInsert()
+                        }
+                    }
                     if (++n % 2000 == 0) {
                         val pct = (counting.read / source.gzBytes.toFloat() * 100).toInt().coerceIn(0, 99)
                         buildProgress = pct
@@ -251,9 +290,12 @@ class Dictionary private constructor(
                 db.execSQL("CREATE INDEX idx_simp ON entries(simp)")
                 db.execSQL("CREATE INDEX idx_trad ON entries(trad)")
                 db.execSQL("CREATE INDEX idx_pinyin ON entries(search_pinyin)")
+                if (termInsert != null) db.execSQL("CREATE INDEX idx_term ON terms(term)")
                 db.setTransactionSuccessful()
             } finally {
                 db.endTransaction()
+                termInsert?.close()
+                stmt.close()
                 reader.close()
             }
             buildProgress = 100

@@ -176,6 +176,8 @@ class DictionaryActivity : Activity() {
         val current = Triple(Prefs.defLang(this), Prefs.traditional(this), Prefs.zhuyin(this))
         if (current != preferences) {
             preferences = current
+            query.hint = if (current.first == Dictionary.LANG_EN) "Search Chinese or pinyin"
+                else "Chinese, pinyin or German"
             scheduleSearch(0)
             if (pages.isNotEmpty()) showEntry()
         }
