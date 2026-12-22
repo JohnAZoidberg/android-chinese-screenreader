@@ -68,8 +68,8 @@ internal class StrokeView(context: Context, private val ink: Int, private val ac
             PathMeasure(path, false)
         }
         // Allow time to see short dots and lift the pen between strokes.
-        val times = measures.map { (it.length * 1.2f).toInt().coerceAtLeast(350) }
-        val ends = times.runningFold(0) { elapsed, time -> elapsed + time + 220 }
+        val times = measures.map { it.length.toInt().coerceAtLeast(290) }
+        val ends = times.runningFold(0) { elapsed, time -> elapsed + time + 185 }
         visibility = VISIBLE
         current = -1
         animation = ValueAnimator.ofInt(0, ends.last() + 750).apply {

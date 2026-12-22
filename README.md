@@ -72,7 +72,8 @@ Tap a result to open its entry:
 - **GLYPHS** displays each character as large as the screen allows in the
   handwritten-style Iansui font, with Android's font as a fallback. Each
   character fills its own page: swipe up or down to snap to the next or
-  previous character. Tap **Play strokes** to see the strokes drawn in order.
+  previous character. Tap **Play strokes** to see each stroke drawn in order,
+  with a brief pause between strokes.
   Follow the moving green dot for direction and the counter for your place.
   Tap **Stop** to return to the font early, or **Play strokes** again after
   playback ends to repeat. The offline animation reveals calligraphic stroke outlines
