@@ -306,7 +306,46 @@ class DictionaryActivity : Activity() {
         val version = ++entryVersion
         searchScreen.visibility = View.GONE
         if (root.childCount > 1) root.removeViewAt(1)
-        val screen = column()
+        val titles = listOf("DICT", "CHARS", "GLYPHS", "WRITE")
+        val screen = object : LinearLayout(this) {
+            var picker: android.widget.Spinner? = null
+            private var startX = 0f
+            private var startY = 0f
+            private var tracking = false
+
+            // WritingPad disallows interception for gestures that start on the grid.
+            override fun onInterceptTouchEvent(event: MotionEvent) = trackSwipe(event)
+
+            private fun trackSwipe(event: MotionEvent): Boolean {
+                val spinner = picker ?: return false
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        tracking = page.tab == titles.lastIndex
+                        startX = event.x
+                        startY = event.y
+                    }
+                    MotionEvent.ACTION_MOVE -> if (tracking) {
+                        val dy = event.y - startY
+                        val dx = event.x - startX
+                        if (kotlin.math.abs(dy) >= dp(48) && kotlin.math.abs(dy) > kotlin.math.abs(dx)) {
+                            tracking = false
+                            val next = spinner.selectedItemPosition + if (dy < 0) 1 else -1
+                            if (next in 0 until spinner.count) spinner.setSelection(next)
+                            return true
+                        }
+                    }
+                    MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL,
+                    MotionEvent.ACTION_UP -> tracking = false
+                }
+                return false
+            }
+
+            // Empty space in the header has no child touch target.
+            override fun onTouchEvent(event: MotionEvent): Boolean {
+                if (tracking) trackSwipe(event)
+                return true
+            }
+        }.apply { orientation = LinearLayout.VERTICAL }
         screen.addView(LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(8), dp(4), dp(16), 0)
@@ -330,10 +369,11 @@ class DictionaryActivity : Activity() {
         val body = SwipeTabs(this) { selectTab(it, true) }
         val buttons = mutableListOf<TextView>()
         val indicators = mutableListOf<View>()
-        val panels = List(3) { column().also { body.addView(it, FrameLayout.LayoutParams(-1, -1)) } }
+        val panels = List(titles.size) { column().also { body.addView(it, FrameLayout.LayoutParams(-1, -1)) } }
 
         selectTab = { index, animate ->
             page.tab = index
+            headword.textSize = if (index == titles.lastIndex) 28f else 46f
             body.show(index, animate)
             for (i in panels.indices) {
                 val active = i == index
@@ -343,9 +383,11 @@ class DictionaryActivity : Activity() {
             }
         }
 
-        listOf("DICT", "CHARS", "GLYPHS").forEachIndexed { i, title ->
+        titles.forEachIndexed { i, title ->
             tabs.addView(FrameLayout(this).apply {
-                val button = control(title) { selectTab(i, true) }.apply { letterSpacing = 0.09f }
+                val button = control(title, 12f) { selectTab(i, true) }.apply {
+                    setPadding(0, 0, 0, 0)
+                }
                 val indicator = View(this@DictionaryActivity).apply {
                     background = shape(colors.accent, 2)
                 }
@@ -367,6 +409,45 @@ class DictionaryActivity : Activity() {
         definitions.addView(message("Loading…"))
         characters.addView(message("Loading…"))
         showGlyphs(panels[2], page.word)
+        val pad = WritingPad(this, colors.ink, colors.rule, colors.surface)
+        panels.last().apply {
+            setPadding(dp(16), dp(12), dp(16), dp(8))
+            addView(pad, weightHeight())
+            addView(LinearLayout(this@DictionaryActivity).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                val chars = wordCharacters(page.word)
+                val trace = android.widget.CheckBox(context).apply {
+                    text = "Trace"
+                    setTextColor(colors.accent)
+                    isEnabled = chars.isNotEmpty()
+                }
+                addView(trace)
+                var selected = 0
+                if (chars.size > 1) {
+                    addView(android.widget.Spinner(context).apply {
+                        screen.picker = this
+                        contentDescription = "Character to trace"
+                        adapter = android.widget.ArrayAdapter(context,
+                            android.R.layout.simple_spinner_dropdown_item, chars)
+                        onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                            override fun onNothingSelected(parent: android.widget.AdapterView<*>) = Unit
+                            override fun onItemSelected(parent: android.widget.AdapterView<*>,
+                                view: View?, position: Int, id: Long) {
+                                if (selected == position) return
+                                pad.clear()
+                                selected = position
+                                if (trace.isChecked) pad.setReference(chars[selected], glyphTypeface)
+                            }
+                        }
+                    }, weightWidth())
+                }
+                trace.setOnCheckedChangeListener { _, checked ->
+                    pad.setReference(if (checked) chars[selected] else null, glyphTypeface)
+                }
+                addView(control("Undo") { pad.undo() }, weightWidth())
+                addView(control("Clear") { pad.clear() }, weightWidth())
+            })
+        }
         selectTab(page.tab, false)
         root.addView(screen, weightHeight())
 
