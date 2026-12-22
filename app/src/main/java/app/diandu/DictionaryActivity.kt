@@ -26,6 +26,8 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import java.io.DataInputStream
+import java.util.zip.GZIPInputStream
 import java.util.Locale
 import java.util.concurrent.Executors
 
@@ -412,10 +414,28 @@ class DictionaryActivity : Activity() {
         return content
     }
 
-    private val strokeData by lazy {
-        assets.open("strokes.txt").bufferedReader().useLines { lines ->
-            lines.drop(1).associate { it.substringBefore('|') to it.substringAfter('|') }
+    private data class StrokeRecord(val offset: Int, val size: Int)
+
+    private val strokeIndex by lazy {
+        DataInputStream(assets.open("strokes.bin").buffered()).use { input ->
+            // Skip the one-line license notice before the fixed-width index.
+            while (input.readByte().toInt() != 10) continue
+            buildMap {
+                repeat(input.readInt()) {
+                    put(input.readInt(), StrokeRecord(input.readInt(), input.readInt()))
+                }
+            }
         }
+    }
+
+    private fun strokeData(char: String): String? {
+        val record = strokeIndex[char.codePointAt(0)] ?: return null
+        val bytes = ByteArray(record.size)
+        DataInputStream(assets.open("strokes.bin")).use { input ->
+            check(input.skipBytes(record.offset) == record.offset)
+            input.readFully(bytes)
+        }
+        return GZIPInputStream(bytes.inputStream()).bufferedReader().use { it.readText() }
     }
 
     private fun showGlyphs(body: LinearLayout, word: String) {
@@ -435,7 +455,7 @@ class DictionaryActivity : Activity() {
             val heading = eyebrow("CHARACTER")
             val play = control("Play strokes") {}.apply { visibility = View.GONE }
             executor.execute {
-                val data = strokeData[char] ?: return@execute
+                val data = strokeData(char) ?: return@execute
                 runOnUiThread {
                     play.visibility = View.VISIBLE
                     fun restore() {

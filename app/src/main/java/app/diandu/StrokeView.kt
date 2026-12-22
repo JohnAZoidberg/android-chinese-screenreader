@@ -10,15 +10,20 @@ import android.view.View
 import android.view.animation.LinearInterpolator
 
 internal class StrokeView(context: Context, private val ink: Int, private val accent: Int) : View(context) {
-    private val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val pen = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val brush = Paint().apply {
         style = Paint.Style.STROKE
-        strokeWidth = 44f
-        strokeCap = Paint.Cap.ROUND
+        strokeWidth = 160f
+        strokeCap = Paint.Cap.BUTT
         strokeJoin = Paint.Join.ROUND
     }
     private val tip = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accent }
     private val position = FloatArray(2)
+    private val start = FloatArray(2)
+    private var startRadius = 0f
+    private var endRadius = 0f
     private val trace = Path()
+    private val mask = Path()
     private var paths = emptyList<Path>()
     private var current = 0
     private var drawing = false
@@ -35,15 +40,33 @@ internal class StrokeView(context: Context, private val ink: Int, private val ac
         super.onDetachedFromWindow()
     }
 
+    // Make Me a Hanzi uses absolute SVG commands in a Y-up coordinate system.
+    private fun parseOutline(outline: String) = Path().apply {
+        val tokens = outline.split(' ').iterator()
+        fun number() = tokens.next().toFloat()
+        while (tokens.hasNext()) {
+            when (val command = tokens.next()) {
+                "M" -> moveTo(number(), number())
+                "L" -> lineTo(number(), number())
+                "Q" -> quadTo(number(), number(), number(), number())
+                "C" -> cubicTo(number(), number(), number(), number(), number(), number())
+                "Z" -> close()
+                else -> error("Unsupported stroke command $command")
+            }
+        }
+    }
+
     fun play(data: String, status: (String) -> Unit, finish: () -> Unit) {
-        paths = data.split('|').map { stroke ->
-            val points = stroke.split(' ').map(String::toFloat)
-            Path().apply {
+        val strokes = data.lines().map { it.split('|') }
+        paths = strokes.map { (_, outline) -> parseOutline(outline) }
+        val measures = strokes.map { (median, _) ->
+            val points = median.split(' ').map(String::toFloat)
+            val path = Path().apply {
                 moveTo(points[0], points[1])
                 for (i in 2 until points.size step 2) lineTo(points[i], points[i + 1])
             }
+            PathMeasure(path, false)
         }
-        val measures = paths.map { PathMeasure(it, false) }
         // Allow time to see short dots and lift the pen between strokes.
         val times = measures.map { (it.length * 1.2f).toInt().coerceAtLeast(350) }
         val ends = times.runningFold(0) { elapsed, time -> elapsed + time + 220 }
@@ -66,6 +89,10 @@ internal class StrokeView(context: Context, private val ink: Int, private val ac
                     trace.rewind()
                     measure.getSegment(0f, distance, trace, true)
                     measure.getPosTan(distance, position, null)
+                    measure.getPosTan(0f, start, null)
+                    // Medians usually end inside the outline. Fill the caps gradually.
+                    startRadius = minOf(70f, distance)
+                    endRadius = (70f - (measure.length - distance)).coerceAtLeast(0f)
                 }
                 invalidate()
                 if (elapsed == ends.last() + 750) finish()
@@ -77,8 +104,8 @@ internal class StrokeView(context: Context, private val ink: Int, private val ac
     override fun onDraw(canvas: Canvas) {
         val scale = minOf(width, height) * 0.88f / 1024
         canvas.translate(width / 2f, height / 2f)
-        canvas.scale(scale, scale)
-        canvas.translate(-512f, -512f)
+        canvas.scale(scale, -scale)
+        canvas.translate(-512f, -388f)
         pen.color = ink
         paths.forEachIndexed { index, path ->
             pen.alpha = if (index < current || (index == current && !drawing)) 255 else 45
@@ -86,8 +113,16 @@ internal class StrokeView(context: Context, private val ink: Int, private val ac
         }
         if (drawing) {
             pen.color = accent
-            canvas.drawPath(trace, pen)
-            canvas.drawCircle(position[0], position[1], 35f, tip)
+            // Sweep a wide mask along the median, keeping the original brush edges.
+            brush.getFillPath(trace, mask)
+            canvas.save()
+            canvas.clipPath(paths[current])
+            canvas.drawCircle(start[0], start[1], startRadius, pen)
+            canvas.drawCircle(position[0], position[1], endRadius, pen)
+            canvas.clipPath(mask)
+            canvas.drawPath(paths[current], pen)
+            canvas.restore()
+            canvas.drawCircle(position[0], position[1], 22f, tip)
         }
     }
 }

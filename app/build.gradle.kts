@@ -5,6 +5,7 @@ plugins {
 
 android {
     namespace = "app.diandu"
+    androidResources.noCompress += "bin"
     compileSdk = 35
 
     defaultConfig {
