@@ -85,6 +85,7 @@ Tap a result to open its entry:
   playback ends to repeat. The offline animation reveals calligraphic stroke outlines
   along their centerlines. Shapes and stroke order may differ from the font or regional writing conventions. The button
   appears only for the 9,574 characters with stroke data.
+- **台語** looks up the word in Taiwanese and offers optional audio.
 - **WRITE** keeps the word small above a square practice grid. Draw with
   your finger or stylus. Turn on **Trace** to show a faint Iansui character
   behind your strokes. For longer words, swipe up outside the grid to
@@ -103,6 +104,37 @@ The dictionary follows your script, pronunciation, and definition-language
 settings. Open settings from the dictionary screen, or tap **Open in
 dictionary** in the reader overlay to look up the selected word directly.
 The floating reader button stays out of the way while the dictionary is open.
+
+### Taiwanese (台語)
+
+Type a traditional Chinese word or phrase and tap **Look up in 台語** to
+search the entire query, including phrases the Mandarin dictionary would
+split. For example, try **你在做什麼？** From reading mode, use **Open in
+dictionary** and select **台語**.
+
+The bundled text (~2 MB compressed) works offline. Results show Taiwanese
+characters, Tâi-lô and Mandarin definitions or example translations.
+The app shows up to 12 word matches and 12 examples. Word matches include
+regional equivalents, matching headwords and matches in Mandarin definitions.
+Check the meaning in context. A definition containing your query can describe
+a different expression. Results use the dictionary's headword readings and
+do not list every regional pronunciation. There is no automatic sentence
+translation or simplified-to-traditional conversion in this search.
+
+For optional offline word audio, open **Word recordings** in the 台語 results.
+
+1. Tap **Download page** to open the [Ministry of Education downloads](https://sutian.moe.edu.tw/zh-hant/siongkuantsuguan/)
+   in your browser. Download **詞條音檔mp3** (`sutiau-mp3.zip`) and leave it zipped.
+2. Return to **Word recordings → Import ZIP** and select the file.
+   Allow about 292 MB for the private copy in addition to the download.
+   After import succeeds you can delete the downloaded file.
+3. Tap **Listen** on a word with a recording. Example sentences are text only.
+   Use **Word recordings → Remove** to free the app's copy.
+
+DianDu requests no internet or broad storage permission. The browser link
+opens the same download page for every query. Import checks the expected
+recording names and sizes against the bundled dictionary. A different edition
+may be incompatible.
 
 ## Screen reader usage
 
@@ -150,6 +182,13 @@ auto-provisions a compiler toolchain if needed.
   [Arphic Public License](app/src/main/assets/licenses/Arphic-english.txt).
   Rebuild with `python3 tools/pack_strokes.py graphics.txt` (Python 3.10+).
 - Dictionary data:
+  - [教育部《臺灣台語常用詞辭典》](https://sutian.moe.edu.tw/zh-hant/),
+    © Ministry of Education, Taiwan. Text and optional recordings under
+    [CC BY-ND 3.0 TW](https://creativecommons.org/licenses/by-nd/3.0/tw/)
+    ([source notice](https://sutian.moe.edu.tw/zh-hant/piantsip/pankhuan-singbing/)).
+    Repack selected fields with `python3 tools/pack_taigi.py kautian.ods`.
+    Set `TAIGI_ZIP` to the absolute path of the official word MP3 ZIP when
+    running `./gradlew testDebugUnitTest --rerun-tasks` to exercise import.
   - [CC-CEDICT](https://cc-cedict.org/), © CC-CEDICT contributors, licensed
     [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) (bundled
     unmodified, gzipped, at `app/src/main/assets/cedict.dat`).

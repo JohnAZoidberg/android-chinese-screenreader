@@ -165,6 +165,7 @@ class DictionaryActivity : Activity() {
     }
 
     override fun onStop() {
+        stopAudio()
         visibleInstances--
         onVisibilityChanged?.invoke()
         super.onStop()
@@ -203,6 +204,16 @@ class DictionaryActivity : Activity() {
                 if (version != searchVersion) return@load
                 results.removeAllViews()
                 outcome.fold(onSuccess = { result ->
+                    if (text.any { Character.UnicodeScript.of(it.code) == Character.UnicodeScript.HAN }) {
+                        results.addView(control("Look up in 台語") {
+                            results.removeAllViews()
+                            hideKeyboard()
+                            results.addView(control("‹ Dictionary results") { scheduleSearch(0) })
+                            val panel = column()
+                            results.addView(panel)
+                            showTaigi(panel, text)
+                        })
+                    }
                     if (result.words.isNotEmpty()) {
                         results.addView(sectionTitle(if (result.isSentence) "WORDS IN SENTENCE" else "RESULTS"))
                     }
@@ -306,7 +317,7 @@ class DictionaryActivity : Activity() {
         val version = ++entryVersion
         searchScreen.visibility = View.GONE
         if (root.childCount > 1) root.removeViewAt(1)
-        val titles = listOf("DICT", "CHARS", "GLYPHS", "WRITE")
+        val titles = listOf("DICT", "CHARS", "GLYPHS", "台語", "WRITE")
         val screen = object : LinearLayout(this) {
             var picker: android.widget.Spinner? = null
             private var startX = 0f
@@ -372,6 +383,8 @@ class DictionaryActivity : Activity() {
         val panels = List(titles.size) { column().also { body.addView(it, FrameLayout.LayoutParams(-1, -1)) } }
 
         selectTab = { index, animate ->
+            if (index == 3 && panels[index].childCount == 0)
+                showTaigi(entryContent(panels[index]), page.word)
             page.tab = index
             headword.textSize = if (index == titles.lastIndex) 28f else 46f
             body.show(index, animate)
@@ -486,6 +499,146 @@ class DictionaryActivity : Activity() {
                 definitions.addView(message("Could not load the dictionary"))
                 characters.addView(message("Could not load the dictionary"))
             })
+        }
+    }
+
+    private val taigi by lazy { Taigi(assets.open("taigi.gz")) }
+    private val audio by lazy { TaigiAudio(noBackupFilesDir) }
+    private var player: android.media.MediaPlayer? = null
+    private var playback = 0
+    private var importing = false
+
+    private fun notice(text: String) =
+        android.widget.Toast.makeText(this, text, android.widget.Toast.LENGTH_LONG).show()
+
+    private fun stopAudio() {
+        playback++
+        player?.release()
+        player = null
+    }
+
+    private fun play(path: String) {
+        stopAudio()
+        val request = playback
+        executor.execute {
+            val clip = runCatching { audio.recording(path) }
+            runOnUiThread {
+                if (isDestroyed || request != playback) return@runOnUiThread
+                runCatching {
+                    val bytes = clip.getOrThrow()
+                    val media = android.media.MediaPlayer()
+                    player = media
+                    media.setDataSource(object : android.media.MediaDataSource() {
+                        override fun getSize() = bytes.size.toLong()
+                        override fun close() = Unit
+                        override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
+                            if (position !in 0 until getSize()) return -1
+                            val start = position.toInt()
+                            val count = minOf(size, bytes.size - start)
+                            bytes.copyInto(buffer, offset, start, start + count)
+                            return count
+                        }
+                    })
+                    media.setOnPreparedListener { if (it === player) it.start() }
+                    media.setOnCompletionListener { if (it === player) stopAudio() }
+                    media.setOnErrorListener { it, _, _ ->
+                        if (it === player) {
+                            stopAudio()
+                            notice("Could not play recording")
+                        }
+                        true
+                    }
+                    media.prepareAsync()
+                }.onFailure {
+                    stopAudio()
+                    notice("Could not play recording")
+                }
+            }
+        }
+    }
+
+    private fun showTaigi(panel: LinearLayout, text: String) {
+        panel.addView(message("Looking up 台語…"))
+        executor.execute {
+            val matches = runCatching { taigi.search(text) }
+            runOnUiThread {
+                if (isDestroyed || !panel.isAttachedToWindow) return@runOnUiThread
+                panel.removeAllViews()
+                val found = matches.getOrNull()
+                if (found == null) {
+                    panel.addView(message("Could not load 台語 dictionary"))
+                    return@runOnUiThread
+                }
+                panel.addView(message("教育部《臺灣台語常用詞辭典》 · CC BY-ND 3.0 TW"))
+                panel.addView(control("Word recordings") { manageAudio() })
+                if (found.words.isNotEmpty()) panel.addView(sectionTitle("WORDS & DEFINITION MATCHES"))
+                for (word in found.words) {
+                    panel.addView(label(word.han, 23f, true))
+                    panel.addView(label(word.reading, 18f).apply { setTextColor(colors.accent) })
+                    word.meanings.forEach { panel.addView(label(it, 15f)) }
+                    if (word.audio.isNotEmpty()) panel.addView(control("▶ Listen") {
+                        if (audio.installed) play(word.audio) else manageAudio()
+                    })
+                    panel.addView(divider())
+                }
+                if (found.examples.isNotEmpty()) panel.addView(sectionTitle("EXAMPLES"))
+                for (example in found.examples) {
+                    panel.addView(label(example.han, 20f, true))
+                    panel.addView(label(example.reading, 17f).apply { setTextColor(colors.accent) })
+                    panel.addView(message(example.mandarin))
+                    panel.addView(divider())
+                }
+                if (found.words.isEmpty() && found.examples.isEmpty())
+                    panel.addView(message("No matches. Try a shorter phrase in traditional Chinese."))
+            }
+        }
+    }
+
+    private fun manageAudio() {
+        if (importing) return notice("Importing recordings…")
+        val dialog = AlertDialog.Builder(this).setTitle("台語 word recordings")
+            .setNegativeButton("Cancel", null)
+        if (audio.installed) {
+            dialog.setMessage("Remove the offline recordings from DianDu? Your original ZIP will be kept.")
+                .setPositiveButton("Remove") { _, _ ->
+                    stopAudio()
+                    notice(if (audio.remove()) "Recordings removed" else "Could not remove recordings")
+                }
+        } else {
+            dialog.setMessage("Download 詞條音檔mp3 (sutiau-mp3.zip) in your browser. Then choose Import ZIP here. DianDu keeps a private copy (~292 MB).")
+                .setNeutralButton("Download page") { _, _ ->
+                    val url = android.net.Uri.parse("https://sutian.moe.edu.tw/zh-hant/siongkuantsuguan/")
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, url))
+                    } catch (_: android.content.ActivityNotFoundException) {
+                        notice("No browser available")
+                    }
+                }
+                .setPositiveButton("Import ZIP") { _, _ ->
+                    startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "*/*"
+                    }, PICK_AUDIO)
+                }
+        }
+        dialog.show()
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != PICK_AUDIO || resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        importing = true
+        notice("Importing recordings…")
+        executor.execute {
+            val result = runCatching {
+                requireNotNull(contentResolver.openInputStream(uri)).use { audio.install(it, taigi) }
+            }
+            runOnUiThread {
+                importing = false
+                notice(if (result.isSuccess) "台語 recordings ready" else
+                    "Import failed. Check free space and choose the complete sutiau-mp3.zip.")
+            }
         }
     }
 
@@ -801,6 +954,7 @@ class DictionaryActivity : Activity() {
     }
 
     companion object {
+        private const val PICK_AUDIO = 41
         private var visibleInstances = 0
         internal val isVisible: Boolean get() = visibleInstances > 0
         internal var onVisibilityChanged: (() -> Unit)? = null
