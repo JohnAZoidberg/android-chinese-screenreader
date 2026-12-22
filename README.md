@@ -76,8 +76,11 @@ Tap a result to open its entry:
   stroke-order animation.
 - **WRITE** keeps the word small above a square practice grid. Draw with
   your finger or stylus. Turn on **Trace** to show a faint Iansui character
-  behind your strokes. For longer words, use the dropdown to choose a
-  character. Hiding or changing the reference keeps your ink. Tap **Undo** to remove the last stroke or **Clear**
+  behind your strokes. For longer words, swipe up outside the grid to
+  move to the next character or down to go back. You can also pick a
+  character from the dropdown. Changing characters clears the drawing,
+  even with Trace off. Toggling Trace keeps your ink.
+  Tap **Undo** to remove the last stroke or **Clear**
   to start again. Writing is freehand and ungraded. It stays while you
   switch tabs but is lost when you leave the entry or rotate the device.
 
