@@ -504,7 +504,7 @@ class DictionaryActivity : Activity() {
         }
     }
 
-    private val taigi by lazy { Taigi(assets.open("taigi.gz")) }
+    private val taigi by lazy { Taigi(assets.open("taigi.dat")) }
     private val audio by lazy { TaigiAudio(noBackupFilesDir) }
     private var player: android.media.MediaPlayer? = null
     private var playback = 0

@@ -30,7 +30,7 @@ def rows(source):
             node.clear()
 
 
-target = Path(__file__).resolve().parents[1] / "app/src/main/assets/taigi.gz"
+target = Path(__file__).resolve().parents[1] / "app/src/main/assets/taigi.dat"
 with zipfile.ZipFile(sys.argv[1]) as ods, ods.open("content.xml") as source, \
         gzip.GzipFile(target, "wb", mtime=0) as output:
     for row in rows(source):

@@ -8,7 +8,7 @@ import org.junit.rules.TemporaryFolder
 
 class TaigiTest {
     @get:Rule val folder = TemporaryFolder()
-    private val dictionary by lazy { Taigi(File("src/main/assets/taigi.gz").inputStream()) }
+    private val dictionary by lazy { Taigi(File("src/main/assets/taigi.dat").inputStream()) }
 
     @Test fun lookup() {
         val apology = dictionary.search("不好意思").words.first { it.han == "歹勢" }

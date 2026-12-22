@@ -193,7 +193,7 @@ auto-provisions a compiler toolchain if needed.
     © Ministry of Education, Taiwan. Text and optional recordings under
     [CC BY-ND 3.0 TW](https://creativecommons.org/licenses/by-nd/3.0/tw/)
     ([source notice](https://sutian.moe.edu.tw/zh-hant/piantsip/pankhuan-singbing/)).
-    Repack selected fields with `python3 tools/pack_taigi.py kautian.ods`.
+    Repack selected fields into gzip-compressed `taigi.dat` with `python3 tools/pack_taigi.py kautian.ods`.
     Set `TAIGI_ZIP` to the absolute path of the official word MP3 ZIP when
     running `./gradlew testDebugUnitTest --rerun-tasks` to exercise import.
   - [CC-CEDICT](https://cc-cedict.org/), © CC-CEDICT contributors, licensed
