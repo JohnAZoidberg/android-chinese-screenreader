@@ -412,6 +412,12 @@ class DictionaryActivity : Activity() {
         return content
     }
 
+    private val strokeData by lazy {
+        assets.open("strokes.txt").bufferedReader().useLines { lines ->
+            lines.drop(1).associate { it.substringBefore('|') to it.substringAfter('|') }
+        }
+    }
+
     private fun showGlyphs(body: LinearLayout, word: String) {
         val chars = wordCharacters(word)
         val list = column()
@@ -425,11 +431,36 @@ class DictionaryActivity : Activity() {
                     else Locale.SIMPLIFIED_CHINESE
             }
             glyphs.add(glyph)
+            val strokes = StrokeView(this, colors.ink, colors.accent).apply { visibility = View.GONE }
+            val heading = eyebrow("CHARACTER")
+            val play = control("Play strokes") {}.apply { visibility = View.GONE }
+            executor.execute {
+                val data = strokeData[char] ?: return@execute
+                runOnUiThread {
+                    play.visibility = View.VISIBLE
+                    fun restore() {
+                        strokes.stop()
+                        glyph.visibility = View.VISIBLE
+                        heading.text = "CHARACTER"
+                        play.text = "Play strokes"
+                    }
+                    play.setOnClickListener {
+                        if (strokes.visibility == View.VISIBLE) {
+                            restore()
+                        } else {
+                            glyph.visibility = View.INVISIBLE
+                            play.text = "Stop"
+                            strokes.play(data, { heading.text = it }, ::restore)
+                        }
+                    }
+                }
+            }
             list.addView(column().apply {
                 setPadding(dp(20), dp(12), dp(20), dp(16))
                 addView(LinearLayout(this@DictionaryActivity).apply {
                     gravity = Gravity.CENTER_VERTICAL
-                    addView(eyebrow("CHARACTER"), weightWidth())
+                    addView(heading, weightWidth())
+                    addView(play)
                     addView(eyebrow("${index + 1} of ${chars.size}").apply {
                         background = shape(colors.tint, 20)
                         setPadding(dp(12), dp(7), dp(12), dp(7))
@@ -439,6 +470,7 @@ class DictionaryActivity : Activity() {
                     background = shape(colors.surface, 18, colors.rule)
                     addView(GlyphGuide(), FrameLayout.LayoutParams(-1, -1))
                     addView(glyph, FrameLayout.LayoutParams(-1, -1))
+                    addView(strokes, FrameLayout.LayoutParams(-1, -1))
                 }, weightHeight().apply { topMargin = dp(8) })
             })
         }

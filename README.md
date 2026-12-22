@@ -72,8 +72,12 @@ Tap a result to open its entry:
 - **GLYPHS** displays each character as large as the screen allows in the
   handwritten-style Iansui font, with Android's font as a fallback. Each
   character fills its own page: swipe up or down to snap to the next or
-  previous character. This is a glyph viewer, not a
-  stroke-order animation.
+  previous character. Tap **Play strokes** to see the strokes drawn in order.
+  Follow the moving green dot for direction and the counter for your place.
+  Tap **Stop** to return to the font early, or **Play strokes** again after
+  playback ends to repeat. The offline animation uses simplified centerlines
+  that may differ from the font or regional writing conventions. The button
+  appears only for the 9,574 characters with stroke data.
 
 Swipe left or right below the tabs to move between DICT, CHARS, and GLYPHS,
 or tap a tab name to jump straight to it.
@@ -127,6 +131,9 @@ auto-provisions a compiler toolchain if needed.
 - App code: [MIT](LICENSE).
 - Glyph font: [Iansui](https://github.com/ButTaiwan/iansui), © The Iansui
   Project Authors, bundled under the [SIL Open Font License 1.1](app/src/main/assets/licenses/Iansui-OFL.txt).
+- Stroke paths in `strokes.txt` are adapted from [Make Me a Hanzi](https://github.com/skishore/makemeahanzi)
+  `graphics.txt` (Arphic PL KaitiM GB and UKai), under the
+  [Arphic Public License](app/src/main/assets/licenses/Arphic-english.txt).
 - Dictionary data:
   - [CC-CEDICT](https://cc-cedict.org/), © CC-CEDICT contributors, licensed
     [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) (bundled
