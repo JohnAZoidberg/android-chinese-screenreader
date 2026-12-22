@@ -75,7 +75,9 @@ Tap a result to open its entry:
   previous character. This is a glyph viewer, not a
   stroke-order animation.
 - **WRITE** keeps the word small above a square practice grid. Draw with
-  your finger or stylus. Tap **Undo** to remove the last stroke or **Clear**
+  your finger or stylus. Turn on **Trace** to show a faint Iansui character
+  behind your strokes. For longer words, use the dropdown to choose a
+  character. Hiding or changing the reference keeps your ink. Tap **Undo** to remove the last stroke or **Clear**
   to start again. Writing is freehand and ungraded. It stays while you
   switch tabs but is lost when you leave the entry or rotate the device.
 

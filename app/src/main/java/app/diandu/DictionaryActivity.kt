@@ -374,6 +374,33 @@ class DictionaryActivity : Activity() {
             setPadding(dp(16), dp(12), dp(16), dp(8))
             addView(pad, weightHeight())
             addView(LinearLayout(this@DictionaryActivity).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                val chars = wordCharacters(page.word)
+                val trace = android.widget.CheckBox(context).apply {
+                    text = "Trace"
+                    setTextColor(colors.accent)
+                    isEnabled = chars.isNotEmpty()
+                }
+                addView(trace)
+                var selected = 0
+                if (chars.size > 1) {
+                    addView(android.widget.Spinner(context).apply {
+                        contentDescription = "Character to trace"
+                        adapter = android.widget.ArrayAdapter(context,
+                            android.R.layout.simple_spinner_dropdown_item, chars)
+                        onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                            override fun onNothingSelected(parent: android.widget.AdapterView<*>) = Unit
+                            override fun onItemSelected(parent: android.widget.AdapterView<*>,
+                                view: View?, position: Int, id: Long) {
+                                selected = position
+                                if (trace.isChecked) pad.setReference(chars[selected], glyphTypeface)
+                            }
+                        }
+                    }, weightWidth())
+                }
+                trace.setOnCheckedChangeListener { _, checked ->
+                    pad.setReference(if (checked) chars[selected] else null, glyphTypeface)
+                }
                 addView(control("Undo") { pad.undo() }, weightWidth())
                 addView(control("Clear") { pad.clear() }, weightWidth())
             })

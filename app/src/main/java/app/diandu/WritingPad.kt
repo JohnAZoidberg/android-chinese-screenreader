@@ -5,11 +5,35 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.Typeface
+import java.util.Locale
 import android.view.MotionEvent
 import android.view.View
 
 class WritingPad(context: Context, ink: Int, rule: Int, private val paper: Int) : View(context) {
     private val grid = RectF()
+    private val reference = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = ink
+        alpha = 46
+        textLocale = if (Prefs.traditional(context)) Locale.TAIWAN else Locale.SIMPLIFIED_CHINESE
+    }
+    private val bounds = android.graphics.Rect()
+    private var character: String? = null
+
+    fun setReference(char: String?, font: Typeface) {
+        character = char
+        reference.typeface = font
+        measureReference()
+        invalidate()
+    }
+
+    private fun measureReference() {
+        val char = character ?: return
+        if (grid.isEmpty) return
+        reference.textSize = grid.width() * 0.94f
+        reference.getTextBounds(char, 0, char.length, bounds)
+    }
+
     private val guide = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = rule
         style = Paint.Style.STROKE
@@ -40,6 +64,7 @@ class WritingPad(context: Context, ink: Int, rule: Int, private val paper: Int) 
         val x = (w - side) / 2
         val y = (h - side) / 2
         grid.set(x, y, x + side, y + side)
+        measureReference()
         pen.strokeWidth = side * 0.024f
     }
 
@@ -52,6 +77,10 @@ class WritingPad(context: Context, ink: Int, rule: Int, private val paper: Int) 
         canvas.drawLine(grid.centerX(), grid.top, grid.centerX(), grid.bottom, guide)
         canvas.drawLine(grid.left, grid.top, grid.right, grid.bottom, guide)
         canvas.drawLine(grid.left, grid.bottom, grid.right, grid.top, guide)
+        character?.let {
+            canvas.drawText(it, grid.centerX() - bounds.exactCenterX(),
+                grid.centerY() - bounds.exactCenterY(), reference)
+        }
         for (stroke in strokes) canvas.drawPath(stroke, pen)
         active?.let { canvas.drawPath(it, pen) }
         canvas.restore()
