@@ -77,7 +77,8 @@ pronunciation and a definition preview. Tap a word to reopen it, or use
 search, CHARS, or the reader's **Open in dictionary** action. It does not
 record typed queries or words previewed in the reader overlay.
 
-Tap a result to open its entry:
+Tap a result to open its entry. From any tab, tap the large word at the top
+to copy it to the clipboard as plain text.
 
 - **DICT** shows pronunciations and full definitions.
 - **CHARS** lists the individual characters in word order. Tap one to open

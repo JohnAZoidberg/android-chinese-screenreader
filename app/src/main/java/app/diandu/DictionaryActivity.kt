@@ -2,6 +2,8 @@ package app.diandu
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.content.res.Configuration
@@ -10,6 +12,7 @@ import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.graphics.Typeface
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -26,6 +29,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import java.io.DataInputStream
 import java.util.zip.GZIPInputStream
 import java.util.Locale
@@ -368,6 +372,13 @@ class DictionaryActivity : Activity() {
         val headword = label(page.word, 46f, true).apply {
             setPadding(dp(22), 0, dp(22), 0)
             maxLines = 2
+            setOnClickListener {
+                val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("DianDu", page.word))
+                if (Build.VERSION.SDK_INT < 33) {
+                    Toast.makeText(context, getString(R.string.toast_copied, page.word), Toast.LENGTH_SHORT).show()
+                }
+            }
         }
         screen.addView(headword)
         val pronunciation = label("", 17f).apply {
@@ -511,7 +522,7 @@ class DictionaryActivity : Activity() {
     private var importing = false
 
     private fun notice(text: String) =
-        android.widget.Toast.makeText(this, text, android.widget.Toast.LENGTH_LONG).show()
+        Toast.makeText(this, text, Toast.LENGTH_LONG).show()
 
     private fun stopAudio() {
         playback++
