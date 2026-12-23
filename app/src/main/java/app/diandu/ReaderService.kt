@@ -503,34 +503,16 @@ class ReaderService : AccessibilityService() {
     private fun step(delta: Int) {
         val snap = snapshot ?: return
         if (snap.order.isEmpty()) return
-        val cur = selection
-        if (cur == null) {
-            select(snap.order[if (delta > 0) 0 else snap.order.size - 1])
-            return
-        }
-        val match = currentMatch
-        var i = snap.order.indexOf(cur).coerceAtLeast(0)
-        // Skip every character still belonging to the selected word: stepping
-        // onto them would re-select the same word (matchAt picks the word
-        // containing the character), so one press must clear the whole word.
-        repeat(snap.order.size) {
-            i = (i + delta).mod(snap.order.size)
-            val ref = snap.order[i]
-            val inCurrentWord = match != null && ref.run == cur.run &&
-                ref.index >= match.start && ref.index < match.start + match.length
-            if (!inCurrentWord) {
-                select(ref)
-                return
-            }
-        }
+        val ref = stepTarget(snap.order, selection, currentMatch, delta) ?: return
+        select(ref, startsHere = delta > 0)
     }
 
-    private fun select(ref: CharRef) {
+    private fun select(ref: CharRef, startsHere: Boolean = false) {
         val snap = snapshot ?: return
         val d = currentDict() ?: return
         selection = ref
         val run = snap.runs[ref.run]
-        val match = d.matchAt(run.text, ref.index) ?: return
+        val match = d.matchAt(run.text, ref.index, startsHere) ?: return
         applyMatch(run, match)
     }
 
@@ -831,4 +813,19 @@ class ReaderService : AccessibilityService() {
             canvas.restore()
         }
     }
+}
+
+internal fun stepTarget(order: List<CharRef>, current: CharRef?, match: WordMatch?, delta: Int): CharRef? {
+    if (order.isEmpty()) return null
+    if (current == null) return if (delta > 0) order.first() else order.last()
+    // Shrinking can leave the original tap outside the highlight.
+    val anchor = match?.let { CharRef(current.run, it.start) } ?: current
+    var i = order.indexOf(anchor).coerceAtLeast(0)
+    repeat(order.size) {
+        i = (i + delta).mod(order.size)
+        val ref = order[i]
+        if (match == null || ref.run != current.run ||
+            ref.index !in match.start until match.start + match.length) return ref
+    }
+    return null
 }

@@ -7,7 +7,8 @@ A floating 讀 button hovers over your other apps. Tap it to enter **reading
 mode**: tap any Chinese character on screen and DianDu highlights the word it
 belongs to and shows its pronunciation (tone-colored) and definitions in English, German, or both.
 The arrow buttons (◀ and ▶) move word by word. Use ⊖ or ⊕ to remove or add
-one character at the right edge of the selection.
+one character at the right edge of the selection. ▶ starts a new lookup
+immediately after the highlight. If you shorten 桌子 to 桌, ▶ starts at 子.
 
 By default DianDu shows **traditional characters (繁體)** and **zhuyin
 (ㄅㄆㄇ 注音)** — Taiwan conventions. Both are switchable to simplified and/or

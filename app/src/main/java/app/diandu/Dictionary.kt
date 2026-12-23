@@ -136,20 +136,8 @@ class Dictionary private constructor(
      * the longest match that contains the tapped character, ties broken in
      * favor of the word that starts at the tapped character.
      */
-    fun matchAt(text: String, index: Int): WordMatch? {
-        if (index !in text.indices) return null
-        for (len in SEG_MAX_LEN downTo 1) {
-            for (start in index downTo maxOf(0, index - len + 1)) {
-                if (start + len > text.length) continue
-                val word = text.substring(start, start + len)
-                if (!word.all { isChinese(it) }) continue
-                val entries = lookup(word)
-                if (entries.isNotEmpty()) return WordMatch(word, start, len, entries)
-            }
-        }
-        // No entry anywhere: still select the single tapped character.
-        return WordMatch(text.substring(index, index + 1), index, 1, emptyList())
-    }
+    fun matchAt(text: String, index: Int, startsHere: Boolean = false): WordMatch? =
+        findWord(text, index, startsHere, ::lookup)
 
     private class Source(val asset: String, val dbName: String, val gzBytes: Long)
 
@@ -159,6 +147,24 @@ class Dictionary private constructor(
         const val LANG_BOTH = "both"
 
         private const val SEG_MAX_LEN = 8
+
+        internal fun findWord(
+            text: String, index: Int, startsHere: Boolean, lookup: (String) -> List<DictEntry>,
+        ): WordMatch? {
+            if (index !in text.indices) return null
+            for (len in SEG_MAX_LEN downTo 1) {
+                val earliest = if (startsHere) index else maxOf(0, index - len + 1)
+                for (start in index downTo earliest) {
+                    if (start + len > text.length) continue
+                    val word = text.substring(start, start + len)
+                    if (!word.all { isChinese(it) }) continue
+                    val entries = lookup(word)
+                    if (entries.isNotEmpty()) return WordMatch(word, start, len, entries)
+                }
+            }
+            // No entry anywhere: still select the single tapped character.
+            return WordMatch(text.substring(index, index + 1), index, 1, emptyList())
+        }
 
         private val SOURCES = mapOf(
             // v2 includes the normalized pinyin search index.
