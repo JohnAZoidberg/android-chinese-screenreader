@@ -147,7 +147,7 @@ may be incompatible.
 
 ## Screen reader usage
 
-1. Build & install (below). The dictionary builds on first use (~a few seconds).
+1. Install via Obtainium or build locally (below). The dictionary builds on first use (~a few seconds).
 2. Enable **DianDu screen reader** in *Settings → Accessibility*.
 3. A floating 讀 button appears; drag it wherever you like.
 4. Tap it → it becomes a draggable ✕ and every Chinese character on screen
@@ -157,16 +157,54 @@ may be incompatible.
    automatically moves to the top when it would cover the selected word. If the screen changes
    underneath, DianDu re-scans automatically (can be disabled in settings).
 
-## Building
+## Phone installs and updates
+
+Once a signed release is available, add
+https://github.com/JohnAZoidberg/android-chinese-screenreader to Obtainium
+as a GitHub source and install `diandu.apk` through it. Enable update checks
+and approve Android installation prompts as needed. DianDu has no built-in updater.
+
+Older debug builds used the release ID `app.diandu` with a different signature.
+If Android rejects the update, save any needed data before uninstalling the old
+build. Uninstalling clears local data. Install the signed release and re-enable
+the accessibility service.
+
+## Building and testing
+
+Use Android SDK platform 35 and JDK 17. With an emulator running, use its
+serial from `adb devices` in place of the example below.
 
 ```sh
-./gradlew :app:assembleDebug
-# → app/build/outputs/apk/debug/app-debug.apk
-adb install app/build/outputs/apk/debug/app-debug.apk
+./gradlew :app:testDebugUnitTest :app:testReleaseUnitTest
+make flash SERIAL=emulator-5554
 ```
 
-Requires the Android SDK (platform 35). Any JDK 17+ works; Gradle
-auto-provisions a compiler toolchain if needed.
+This installs and launches DianDu Dev (`app.diandu.debug`), which can coexist
+with the release. Enable accessibility separately for the debug app.
+Omitting SERIAL lets adb choose the device, which may be your phone.
+
+## Publishing releases
+
+Branches and pull requests build debug artifacts. A new `vMAJOR.MINOR.PATCH`
+tag triggers release tests, APK signing and verification, and a GitHub Release.
+Use a higher version than the last release. For example, after pushing the
+tested commit, run `git tag v0.2.0` and `git push public v0.2.0` if unused.
+Gradle takes the tag without v as `releaseVersion` (local default 0.1.0).
+The version code is major × 1,000,000 + minor × 1,000 + patch + 1.
+Use decimal components without leading zeros, major up to 2099 and minor
+and patch up to 999.
+
+DianDu and Blading Tag share the original single-key PKCS12 keystore
+`~/blading-tag.p12`. Back up the file and password securely. Access to either
+repository's signing secrets can compromise both apps. Restrict workflow and
+tag changes to trusted maintainers. Each repo stores its own Actions secrets.
+To restore DianDu's secrets, run the following locally and enter the existing
+password at the hidden prompt. Never commit the key or paste passwords into chat.
+
+```sh
+base64 -w0 ~/blading-tag.p12 | gh secret set ANDROID_KEYSTORE_BASE64 --repo JohnAZoidberg/android-chinese-screenreader
+gh secret set ANDROID_KEYSTORE_PASSWORD --repo JohnAZoidberg/android-chinese-screenreader
+```
 
 ## Limitations / roadmap
 

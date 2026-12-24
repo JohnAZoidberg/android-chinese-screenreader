@@ -12,11 +12,18 @@ android {
         applicationId = "app.diandu"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        val version = providers.gradleProperty("releaseVersion").getOrElse("0.1.0")
+        require(version.matches(Regex("""(0|[1-9][0-9]{0,3})(\.(0|[1-9][0-9]{0,2})){2}""")))
+        val (major, minor, patch) = version.split('.').map(String::toInt)
+        require(major <= 2099)
+        versionCode = major * 1_000_000 + minor * 1_000 + patch + 1
+        versionName = version
     }
 
     buildTypes {
+        debug {
+            applicationIdSuffix = ".debug"
+        }
         release {
             isMinifyEnabled = false
         }

@@ -20,8 +20,8 @@ ADB ?= $(shell command -v adb 2>/dev/null || echo $(ANDROID_HOME)/platform-tools
 # adb target: explicit SERIAL, else whatever single device is attached.
 ADB_S = $(ADB) $(if $(SERIAL),-s $(SERIAL))
 
-APP = app.diandu
-SERVICE = $(APP)/$(APP).ReaderService
+APP = app.diandu.debug
+SERVICE = $(APP)/app.diandu.ReaderService
 APK = app/build/outputs/apk/debug/app-debug.apk
 
 .PHONY: help build test flash install run stop enable disable screenshot log crash connect pair devices
@@ -41,7 +41,7 @@ install:
 	$(ADB_S) install -r $(APK)
 
 run:
-	$(ADB_S) shell am start -n $(APP)/.DictionaryActivity
+	$(ADB_S) shell am start -n $(APP)/app.diandu.DictionaryActivity
 
 stop:
 	$(ADB_S) shell am force-stop $(APP)

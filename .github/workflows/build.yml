@@ -6,8 +6,12 @@ on:
     tags: ["v*"]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   build:
+    if: github.ref_type != 'tag'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -33,14 +37,41 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
-      # On a v* tag, also attach the APK to a GitHub Release.
-      # (Debug-signed, so it installs directly; switch to a signed release
-      # build once a signing key is configured.)
-      - name: Create release
-        if: startsWith(github.ref, 'refs/tags/v')
+  release:
+    if: github.ref_type == 'tag' && github.event.created
+    permissions:
+      contents: write
+    concurrency: android-release-${{ github.ref }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Install Android SDK packages
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"'
+      - name: Test and build
+        run: ./gradlew "-PreleaseVersion=${GITHUB_REF_NAME#v}" :app:testReleaseUnitTest :app:assembleRelease
+      - name: Sign and verify APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -eu
+          : "${KEYSTORE_BASE64:?Set ANDROID_KEYSTORE_BASE64 per README.md}"
+          : "${KEYSTORE_PASSWORD:?Set ANDROID_KEYSTORE_PASSWORD per README.md}"
+          keystore=$(mktemp)
+          trap 'rm -f "$keystore"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          "$signer" sign --ks "$keystore" --ks-pass env:KEYSTORE_PASSWORD \
+            --out diandu.apk app/build/outputs/apk/release/app-release-unsigned.apk
+          "$signer" verify diandu.apk
+      - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          cp app/build/outputs/apk/debug/app-debug.apk "diandu-${GITHUB_REF_NAME}.apk"
-          gh release create "$GITHUB_REF_NAME" "diandu-${GITHUB_REF_NAME}.apk" \
-            --title "DianDu $GITHUB_REF_NAME" --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes diandu.apk
